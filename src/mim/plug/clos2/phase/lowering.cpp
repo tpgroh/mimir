@@ -31,10 +31,19 @@ const Def* Lowering::rewrite_procedure(Lam* old_proc) {
     auto env_t = w.mut_sigma(w.type_pending(), e);
     push();
     bind_new(env_t->var()->as<Var>());
+    auto is_lifted = [&](const Def* p) {
+        for (auto d = p; d;) {
+            if (std::ranges::contains(fvs, d)) return true;
+            auto ex = d->isa<Extract>();
+            d       = ex ? ex->tuple() : nullptr;
+        }
+        return false;
+    };
     for (size_t i = 0; i < e; i++) {
         auto ov = old_env->proj(e, i);
         env_t->set(i, rewrite(ov->type()));
-        map(ov, env_t->var(e, i));
+        if (!is_lifted(ov))
+            map(ov, env_t->var(e, i));
     }
     pop();
     auto env_ptr = w.call<core::bitcast>(w.call<mem::Ptr0>(env_t), ptr);
