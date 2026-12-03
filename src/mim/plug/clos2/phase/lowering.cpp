@@ -28,7 +28,15 @@ const Def* Lowering::rewrite_procedure(Lam* old_proc) {
     auto old_env = old_clos->proj(2, 1);
     auto e = old_env->num_projs();
     // use lambda lifted values instead of those from the environment
-    auto env_t = w.sigma(DefVec{e, [&](auto i){ return rewrite(old_env->proj(e, i)->type()); }});
+    auto env_t = w.mut_sigma(w.type_pending(), e);
+    push();
+    bind_new(env_t->var()->as<Var>());
+    for (size_t i = 0; i < e; i++) {
+        auto ov = old_env->proj(e, i);
+        env_t->set(i, rewrite(ov->type()));
+        map(ov, env_t->var(e, i));
+    }
+    pop();
     auto env_ptr = w.call<core::bitcast>(w.call<mem::Ptr0>(env_t), ptr);
 
     // now load the environment.
