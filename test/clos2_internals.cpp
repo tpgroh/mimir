@@ -8,7 +8,9 @@
 
 #include "mim/plug/clos2/fv.h"
 #include "mim/plug/core/autogen.h"
+#include "mim/plug/mem/mem.h"
 
+using namespace std::literals;
 using namespace mim;
 using namespace mim::plug;
 
@@ -313,4 +315,179 @@ TEST_CASE("clos2.internals_cycle3_shared_ancestor") {
         CHECK(!fvs.contains(g->var()));
         CHECK(!fvs.contains(h->var()));
     }
+}
+
+// the atoms clos2.hoist_up uses: results of memory operations are captured as a whole
+static bool is_memop_res(const Def* def) {
+    if (auto ex = def->isa<Extract>()) return mem::has_mem_ty(ex->tuple()->type());
+    return false;
+}
+
+// lam outer (m: M) : [M, I32] = body m1
+// where (m1, ptr) = mem.alloc (I32, 0) m
+//       lam body (m2: M) : [M, I32] = mem.load (m2, ptr)
+TEST_CASE("clos2.internals_atom_memop_res") {
+    Driver driver;
+    auto& w = driver.world();
+    ast::load_plugins(w, {"core"s, "mem"s});
+
+    auto mem_t     = w.call<mem::M>(0);
+    auto res_t     = w.sigma({mem_t, w.type_i32()});
+    auto outer     = w.mut_lam(mem_t, res_t);
+    auto m         = outer->var();
+    auto [m1, ptr] = mem::op_alloc(w.type_i32(), m)->projs<2>();
+    auto body      = w.mut_lam(mem_t, res_t);
+    body->set(false, w.call<mem::load>(Defs{body->var(), ptr}));
+    outer->set(false, w.app(body, m1));
+
+    // without atoms ptr is captured by what it is computed from, which is the memory
+    auto fvs = clos2::FVAnalysis{}.free_vars(body);
+    CHECK(fvs.size() == 1);
+    CHECK(fvs.contains(m));
+
+    fvs = clos2::FVAnalysis{is_memop_res}.free_vars(body);
+    CHECK(fvs.size() == 1);
+    CHECK(fvs.contains(ptr));
+}
+
+// an atom computed from the var of the analyzed mutable is bound, so it is replaced by what it is computed from
+// lam outer (m: M, x: I32) : [M, I32] = body m1
+// where (m1, ptr) = mem.alloc (I32, 0) m
+//       lam body (m2: M) : [M, I32] = let (m3, v) = mem.load (m2, ptr); (m3, v + x)
+TEST_CASE("clos2.internals_atom_bound") {
+    Driver driver;
+    auto& w = driver.world();
+    ast::load_plugins(w, {"core"s, "mem"s});
+
+    auto mem_t     = w.call<mem::M>(0);
+    auto res_t     = w.sigma({mem_t, w.type_i32()});
+    auto outer     = w.mut_lam({mem_t, w.type_i32()}, res_t);
+    auto [m, x]    = outer->vars<2>();
+    auto [m1, ptr] = mem::op_alloc(w.type_i32(), m)->projs<2>();
+    auto body      = w.mut_lam(mem_t, res_t);
+    auto [m3, v]   = w.call<mem::load>(Defs{body->var(), ptr})->projs<2>();
+    auto res       = w.tuple({m3, w.call(core::wrap::add, core::Mode::none, Defs{v, x})});
+    body->set(false, res);
+    outer->set(false, w.app(body, m1));
+
+    clos2::FVAnalysis ana{is_memop_res};
+
+    // an immutable binds nothing, so the results of the load are free atoms of it
+    auto fvs = ana.free_vars(res);
+    CHECK(fvs.size() == 3);
+    CHECK(fvs.contains(m3));
+    CHECK(fvs.contains(v));
+    CHECK(fvs.contains(x));
+
+    fvs = ana.free_vars(body);
+    CHECK(fvs.size() == 2);
+    CHECK(fvs.contains(ptr));
+    CHECK(fvs.contains(x));
+    CHECK(!fvs.contains(m));
+    CHECK(!fvs.contains(body->var()));
+}
+
+// an atom brings the free vars of its type along
+// lam outer (m: M, n: Nat) = ...
+// where (m1, ptr) = mem.alloc («n; I32», 0) m
+//       lam body (m2: M) : [M, Ptr0 «n; I32»] = (m2, ptr)
+TEST_CASE("clos2.internals_atom_type") {
+    Driver driver;
+    auto& w = driver.world();
+    ast::load_plugins(w, {"core"s, "mem"s});
+
+    auto mem_t     = w.call<mem::M>(0);
+    auto outer     = w.mut_lam({mem_t, w.type_nat()}, mem_t);
+    auto [m, n]    = outer->vars<2>();
+    auto arr_t     = w.arr(n, w.type_i32());
+    auto [m1, ptr] = mem::op_alloc(arr_t, m)->projs<2>();
+    auto body      = w.mut_lam(mem_t, w.sigma({mem_t, w.call<mem::Ptr0>(arr_t)}));
+    body->set(false, w.tuple({body->var(), ptr}));
+
+    auto fvs = clos2::FVAnalysis{is_memop_res}.free_vars(body);
+    CHECK(fvs.size() == 2);
+    CHECK(fvs.contains(ptr));
+    CHECK(fvs.contains(n));
+    CHECK(!fvs.contains(m));
+}
+
+// an atom bound by an outer mutable is still free in a nested one
+// lam outer (m: M, x: I32) : [M, I32] = body m1
+// where (m1, ptr) = mem.alloc (I32, 0) m
+//       lam body (m2: M) : [M, I32] = let (m3, v) = mem.load (m2, ptr); (m3, inner x)
+//       lam inner (y: I32) : I32 = y + v
+static void check_nested_atom(bool inner_first) {
+    Driver driver;
+    auto& w = driver.world();
+    ast::load_plugins(w, {"core"s, "mem"s});
+
+    auto mem_t     = w.call<mem::M>(0);
+    auto res_t     = w.sigma({mem_t, w.type_i32()});
+    auto outer     = w.mut_lam({mem_t, w.type_i32()}, res_t);
+    auto [m, x]    = outer->vars<2>();
+    auto [m1, ptr] = mem::op_alloc(w.type_i32(), m)->projs<2>();
+    auto body      = w.mut_lam(mem_t, res_t);
+    auto [m3, v]   = w.call<mem::load>(Defs{body->var(), ptr})->projs<2>();
+    auto inner     = w.mut_lam(w.type_i32(), w.type_i32());
+    inner->set(false, w.call(core::wrap::add, core::Mode::none, Defs{inner->var(), v}));
+    body->set(false, w.tuple({m3, w.app(inner, x)}));
+    outer->set(false, w.app(body, m1));
+
+    clos2::FVAnalysis ana{is_memop_res};
+
+    if (inner_first) {
+        auto fvs = ana.free_vars(inner);
+        CHECK(fvs.size() == 1);
+        CHECK(fvs.contains(v));
+    }
+
+    auto fvs = ana.free_vars(body);
+    CHECK(fvs.size() == 2);
+    CHECK(fvs.contains(ptr));
+    CHECK(fvs.contains(x));
+    CHECK(!fvs.contains(v));
+
+    fvs = ana.free_vars(inner);
+    CHECK(fvs.size() == 1);
+    CHECK(fvs.contains(v));
+}
+
+TEST_CASE("clos2.internals_atom_nested_fresh") { check_nested_atom(false); }
+TEST_CASE("clos2.internals_atom_nested_cached") { check_nested_atom(true); }
+
+// an atom hides everything it is computed from, nested mutables included, and a closed def is never an atom
+// lam outer (a: Nat, b: I32, c: Nat) : I32 = bar b
+// where lam g (z: Nat) : Nat = z + c
+//       lam k (z: Nat) : Nat = z
+//       t = core.bitcast @ I32 (g a)
+//       lam bar (y: I32) : I32 = (y + t) + core.bitcast @ I32 (k 1)
+TEST_CASE("clos2.internals_atom_custom") {
+    Driver driver;
+    auto& w = driver.world();
+    ast::load_plugin(w, "core");
+
+    auto outer     = w.mut_lam({w.type_nat(), w.type_i32(), w.type_nat()}, w.type_i32());
+    auto [a, b, c] = outer->vars<3>();
+    auto g         = w.mut_lam(w.type_nat(), w.type_nat());
+    g->set(false, w.call(core::nat::add, Defs{g->var(), c}));
+    auto k = w.mut_lam(w.type_nat(), w.type_nat());
+    k->set(false, k->var());
+    auto t      = w.call<core::bitcast>(w.type_i32(), w.app(g, a));
+    auto closed = w.call<core::bitcast>(w.type_i32(), w.app(k, w.lit_nat(1)));
+    auto bar    = w.mut_lam(w.type_i32(), w.type_i32());
+    auto sum    = w.call(core::wrap::add, core::Mode::none, Defs{bar->var(), t});
+    bar->set(false, w.call(core::wrap::add, core::Mode::none, Defs{sum, closed}));
+    outer->set(false, w.app(bar, b));
+
+    auto is_bitcast = [](const Def* def) { return Axm::isa<core::bitcast>(def) != nullptr; };
+
+    auto fvs = clos2::FVAnalysis{}.free_vars(bar);
+    CHECK(fvs.size() == 2);
+    CHECK(fvs.contains(a));
+    CHECK(fvs.contains(c));
+
+    fvs = clos2::FVAnalysis{is_bitcast}.free_vars(bar);
+    CHECK(fvs.size() == 1);
+    CHECK(fvs.contains(t));
+    CHECK(!fvs.contains(closed));
 }

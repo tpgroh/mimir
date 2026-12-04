@@ -7,11 +7,14 @@
 namespace mim::plug::clos2 {
 
 class FVAnalysis {
-private:
 public:
-    // calculate the set of free vars/var extractions
+    /// @p is_atom names further defs that are captured as a whole instead of by the vars they are computed from.
+    FVAnalysis(IsAtom is_atom = {})
+        : is_atom_(std::move(is_atom)) {}
+
+    // calculate the set of free vars/var extractions and free atoms
     DefSet free_vars(const Def* def) {
-        EXAnalysis exs{def};
+        EXAnalysis exs{def, is_atom_};
 
         // this is used to break cycles without having to implement fixed point solving
         // this allowes free_vars to keep track of what defs are currently on the call stack.
@@ -29,6 +32,8 @@ public:
     }
 
 private:
+    bool is_atom(const Def* def) const { return is_atom_ && !def->is_closed() && is_atom_(def); }
+
     // calculate free_vars of def
     // note that this function must not write to fvs_, as fvs of a def here might be only a partial free var set
     // instead use the temporary cache, which we throw away after afterwards. this way I dont require fixed point
@@ -38,52 +43,28 @@ private:
         if (fvs_.contains(def)) return {fvs_.at(def), false};
         if (active.contains(def)) return {DefSet{}, true};
 
+        // if def is a Var or extract over a var I have to bail without walking the deps
+        // here { def } is the correct free vars set of def, thus no getCovering required
+        if (auto ext = def->isa<Extract>(); def->isa<Var>() || (ext && EXAnalysis::getVarOfExt(ext)))
+            return {DefSet{def}, false};
+
         // create fvs set and enqueue def to te active list
         auto fvs = DefSet{};
         active.insert(def);
 
-        // first we have to collect all local_extractions
-        // if def is immutable then we use local_extracts()
-        // if def is mutable then we take the union of the local_extracts of all immutable deps
-        if (def->isa_imm())
-            fvs = local_extracts(def);
-        else // for mutables I have to walk
-            for (auto op : def->deps())
-                if (op->isa_imm())
-                    for (auto d : local_extracts(op))
-                        fvs.insert(d);
-
-        // if def is a Var or extract over a var I have to bail without walking the deps
-        if (auto ext = def->isa<Extract>(); def->isa<Var>() || (ext && EXAnalysis::getVarOfExt(ext))) {
-            // here fvs is { def } which is the correct free vars set of def, thus no getCovering required
-            assert(fvs.size() == 1);
-            return {fvs, false};
-        }
-
-        // now we have to add the missing free_vars of reachable mutables. for this we can use local_muts()
-        // I keep the loop over the deps because def might be a mutable itself
+        // if def is immutable then we collect from def itself
+        // if def is mutable then we collect from all deps
         bool tainted = false;
-        for (auto op : def->deps()) {
-            for (auto mut : op->local_muts()) {
-                assert(mut->is_set()); // I use this phase only on already complete worlds which we dont modify. thus mut is set
-
-                // I don't want to polute the extraction set of mut so I create a new one which I then include in
-                // the current one
-                // when free_vars returned early with tainted set then exs2 does not contain any new extractions
-                // it should still be correct because the extractions that would have been added are allready somewhere down
-                // the callstack and because tainted is set we throw away any results at least up to that def's free_vars call
-                EXAnalysis exs2{mut};
-                auto [fvs2, t] = free_vars(mut, exs2, active);
-                tainted |= t; // if at least one free_vars call was tainted then this one is tainted as well
-                exs.include(exs2);
-
-                for (auto v : fvs2)
-                    fvs.insert(v);
-            }
-        }
+        if (def->isa_imm())
+            collect(def, fvs, exs, active, tainted);
+        else
+            for (auto op : def->deps())
+                collect(op, fvs, exs, active, tainted);
 
         // remove var if def has one and limit fvs to getCovering of it
         if (auto var = def->has_var()) {
+            expand_bound_atoms(var, fvs, exs, active, tainted);
+
             // by including var to exs the minimization in the next step will reduce all extractions of var to just var.
             // this way we can just drop var without another search for extractions of it
             exs.include(var);
@@ -103,11 +84,66 @@ private:
         return {fvs, tainted};
     }
 
+    // add the local extractions of d and the free vars of the mutables reachable from d
+    void collect(const Def* d, DefSet& fvs, EXAnalysis& exs, DefSet& active, bool& tainted) {
+        if (d->isa_imm())
+            for (auto e : local_extracts(d))
+                fvs.insert(e);
+
+        for (auto mut : local_muts(d)) {
+            assert(mut->is_set()); // I use this phase only on already complete worlds which we dont modify. thus mut is set
+
+            // I don't want to polute the extraction set of mut so I create a new one which I then include in
+            // the current one
+            // when free_vars returned early with tainted set then exs2 does not contain any new extractions
+            // it should still be correct because the extractions that would have been added are allready somewhere down
+            // the callstack and because tainted is set we throw away any results at least up to that def's free_vars call
+            EXAnalysis exs2{mut, is_atom_};
+            auto [fvs2, t] = free_vars(mut, exs2, active);
+            tainted |= t; // if at least one free_vars call was tainted then this one is tainted as well
+            exs.include(exs2);
+
+            for (auto v : fvs2)
+                fvs.insert(v);
+        }
+    }
+
+    // an atom computed from var is not free, so it is replaced by what it is computed from
+    void expand_bound_atoms(const Var* var, DefSet& fvs, EXAnalysis& exs, DefSet& active, bool& tainted) {
+        auto is_bound = [&](const Def* d) { return is_atom(d) && d->has_free_var(var); };
+
+        auto todo = DefVec{};
+        for (auto d : fvs)
+            if (is_bound(d)) todo.emplace_back(d);
+
+        auto expanded = DefSet{};
+        while (!todo.empty()) {
+            auto atom = todo.back();
+            todo.pop_back();
+            if (!expanded.insert(atom).second) continue;
+
+            fvs.erase(atom);
+            exs.include_ops(atom);
+
+            auto ops = DefSet{};
+            for (auto dep : atom->deps())
+                collect(dep, ops, exs, active, tainted);
+
+            for (auto d : ops)
+                if (is_bound(d))
+                    todo.emplace_back(d);
+                else
+                    fvs.insert(d);
+        }
+    }
+
     // TODO: I should check if the following comment still holds, I think for fvs_ it is wrong
     // I have to use NodeMap because I require pointer/reference stability
     GIDNodeMap<const Def*, DefSet> fvs_, ///< stores computed free var sets (only after finished computation)
-                                   exts_ ///< caches local_extracts
+                                   exts_, ///< caches local_extracts
+                                   muts_  ///< caches local_muts
     ;
+    IsAtom is_atom_;
 
     // calculates a set of Vars and Var extractions that are found by following deps
     const DefSet& local_extracts(const Def* def) {
@@ -122,7 +158,13 @@ private:
             exts.insert(def);
         else if (auto ext = def->isa<Extract>(); ext && EXAnalysis::getVarOfExt(ext))
             exts.insert(def);
-        else
+        else if (is_atom(def)) {
+            // an atom hides its ops, but its type is still part of it
+            exts.insert(def);
+            if (def->type()->isa_imm())
+                for (auto v : local_extracts(def->type()))
+                    exts.insert(v);
+        } else
             for (auto dep : def->deps()) {
                 if (dep->isa_mut()) continue; // skip mutables, for those local_extracts is not callable and is per definition {}
                 for (auto v : local_extracts(dep))
@@ -130,6 +172,25 @@ private:
             }
 
         return exts;
+    }
+
+    // like Def::local_muts() but without looking into atoms
+    const DefSet& local_muts(const Def* def) {
+        if (muts_.contains(def)) return muts_.at(def);
+
+        auto& muts = muts_[def];
+
+        if (def->isa_mut())
+            muts.insert(def);
+        else if (is_atom(def))
+            for (auto m : local_muts(def->type()))
+                muts.insert(m);
+        else
+            for (auto dep : def->deps())
+                for (auto m : local_muts(dep))
+                    muts.insert(m);
+
+        return muts;
     }
 };
 

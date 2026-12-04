@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include "mim/def.h"
@@ -10,6 +11,9 @@
 
 namespace mim::plug::clos2 {
 
+/// Decides which non-closed Def%s an analysis treats as atoms, like a Var; it must be deterministic.
+using IsAtom = std::function<bool(const Def*)>;
+
 /// stores the extractions of a def by keeping track of all indices which are extracted
 /// Analyse the extractions which are being made inside a Def
 class EXAnalysis {
@@ -19,7 +23,13 @@ private:
 
 public:
     /// create extraction analysis for def
-    EXAnalysis(const Def* def) { include(def); }
+    EXAnalysis(const Def* def, IsAtom is_atom = {})
+        : is_atom_(std::move(is_atom)) {
+        include(def);
+    }
+
+    /// Is @p def an atom besides Var%s and their extractions?
+    bool is_atom(const Def* def) const { return is_atom_ && !def->is_closed() && is_atom_(def); }
 
     bool include(const EXAnalysis& other) {
         bool anychange = false;
@@ -99,6 +109,9 @@ public:
             return;
         }
 
+        // an atom hides its ops, but its type is still part of it
+        if (is_atom(def)) return include(def->type(), done);
+
         // if def is Extract then add it to the state of the Var from which it extracts
         auto ext = def->isa<Extract>();
         auto var = ext ? getVarOfExt(ext) : nullptr;
@@ -140,9 +153,18 @@ public:
                 include(dep, done);
     }
 
+    /// include the deps of an atom, which is needed when the atom turns out to be bound
+    void include_ops(const Def* def) {
+        DefSet done{def};
+        for (auto dep : def->deps())
+            include(dep, done);
+    }
+
     /// get covered extraction from def
     template<bool fast = false>
     std::optional<const Def*> getCovering(const Def* def) const {
+        if (is_atom(def)) return def;
+
         if (auto var = def->isa<Var>()) {
             if (!state_.contains(var)) return {};
             if (!state_.at(var).contains(def)) return {};
@@ -240,6 +262,7 @@ public:
     const GIDNodeMap<const Var*, Map>& getState() const { return state_; }
 
 private: // state
+    IsAtom is_atom_;
     State state_ = {};
 };
 
