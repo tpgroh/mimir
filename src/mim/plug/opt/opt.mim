@@ -67,18 +67,21 @@ extern lam _default_compile (): compile.Phase =
         compile.named "affine.lower_for",
 
         // clos2 conv
+        // clos2 expects CPS, so it must run after cps.conv.
         compile.cond "clos2" (
             // TODO: these phases make some assumptions about the input.
             // to make sure that most of them are fulfilled we should place
             // monomorphization/etc. here
             compile.phases ff (
+                // clos2 needs every lam and return continuation to be used either only as callee or only as first-class value.
+                // eta_conv establishes this for lams and ret_wrap for return continuations.
                 compile.eta_conv,
                 compile.ret_wrap,   // after the last eta_conv, which would undo it
-                mem.add_mem,
+                mem.add_mem,        // clos2.absclos_to_sjlj needs a mem.M in every continuation
                 compile.named "clos2.hoist_up",
                 compile.named "clos2.absclos_to_sjlj",
                 compile.named "clos2.absclos_elim",
-                // TODO: this is where FCC optimizations will go
+                // TODO: this is where FCC optimizations will go, before clos2.lowering turns environments into pointers
                 compile.named "clos2.lowering",
             ),
         ),

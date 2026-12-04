@@ -1,10 +1,10 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // `n` occurs only inside normalized type-level arithmetic (`core.nat.add (n, 1)`, `core.nat.mul (n, 2)`), never as a bare `Idx n`.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 extern con store_last (m: mem.M 0, n: Nat, arr: mem.Ptr0 «core.nat.add (n, 1); I32», out: mem.Ptr0 (Cn [mem.M 0, Cn [mem.M 0, I32]]), return: Cn [mem.M 0]) =
     con last (m: mem.M 0, k: Cn [mem.M 0, I32]) =

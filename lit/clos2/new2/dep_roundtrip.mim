@@ -1,11 +1,11 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // A closure whose type is dependent is stored, loaded back and called within the same function,
 // so a telescope reaches closure_apply through a value that came out of mem.load.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 lam Getter (n: Nat): * = Cn [mem.M 0, Idx n, Cn [mem.M 0, I32]];
 

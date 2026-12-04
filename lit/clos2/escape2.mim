@@ -1,10 +1,9 @@
-// RUN: %mim -I %S %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Two more escape routes: transitively, inside an outer closure that itself escapes; and packed into a tuple.
 
 plugin core;
-
-import pipeline;
+plugin clos2;
 
 use core.ops.s.w;
 

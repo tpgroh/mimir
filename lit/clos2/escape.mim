@@ -1,11 +1,10 @@
-// RUN: %mim -I %S %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Three ways an anonymous closure escapes: returned, stored to memory, and passed to a function that stores it.
 
 plugin core;
 plugin mem;
-
-import pipeline;
+plugin clos2;
 
 use core.ops.s.w;
 

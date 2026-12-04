@@ -1,10 +1,10 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // `inner`'s type mentions `k` from `outer` and `n` from `store_outer`.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 lam Inner (n k: Nat): * = Cn [mem.M 0, Idx k, Cn [mem.M 0, [Idx n, Idx k]]];
 lam Outer (n: Nat):   * = Cn [mem.M 0, k: Nat, Cn [mem.M 0, Inner (n, k)]];

@@ -1,4 +1,4 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // A dependent closure escapes across an extern boundary: `put` writes a `Getter n`, `take` reads a
 // `Getter n2` out of the same slot type. Each extern checks on its own, and nothing relates `n` to `n2` -
@@ -6,7 +6,7 @@
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 lam Getter (n: Nat): * = Cn [mem.M 0, Idx n, Cn [mem.M 0, I32]];
 

@@ -1,10 +1,9 @@
-// RUN: %mim -I %S %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // An escaping closure whose *type* depends on `m`, and `m` is itself part of its environment - the case clos2 resolves with an unsafe cast instead of a type-level equality.
 
 plugin core;
-
-import pipeline;
+plugin clos2;
 
 use core.ops.s.w;
 

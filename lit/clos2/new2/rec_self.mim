@@ -1,4 +1,4 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // A self-recursive closure that escapes: `down` captures `step` and calls itself.
 // The only test of procedure_dom's `Cn procedure_dom` self-reference - Requirement 7,
@@ -6,7 +6,7 @@
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

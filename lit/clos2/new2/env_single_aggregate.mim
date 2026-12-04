@@ -1,11 +1,11 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // A single free var whose type is an aggregate: `fvs.size() == 1`, but the environment has two projections.
 // Pins the `environment.size() == 1` special case against the `proj(num_projs(), i)` path.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

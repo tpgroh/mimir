@@ -1,10 +1,9 @@
-// RUN: %mim -I %S %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Two closures with the same dependent type but different environments, used interchangeably at one call site - Requirement 1.
 
 plugin core;
-
-import pipeline;
+plugin clos2;
 
 use core.ops.s.w;
 

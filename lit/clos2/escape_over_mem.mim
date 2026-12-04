@@ -1,11 +1,10 @@
-// RUN: %mim -I %S %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // A closure round-trips through memory: stored by one extern, loaded and called by another, with no static link between them.
 
 plugin core;
 plugin mem;
-
-import pipeline;
+plugin clos2;
 
 use core.ops.s.w;
 

@@ -1,10 +1,9 @@
-// RUN: %mim -I %S %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Direct-style `fun`/`ret` sugar: a closure over one captured scalar is returned, then called at a second site.
 
 plugin core;
-
-import pipeline;
+plugin clos2;
 
 use core.ops.s.w;
 

@@ -1,11 +1,11 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // A closed `con` used as a value: packed with an empty environment, stored, loaded and called.
 // Closed lams are hoisted incidentally elsewhere, but never deliberately packed and re-invoked.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

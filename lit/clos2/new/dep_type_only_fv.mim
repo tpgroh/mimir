@@ -1,10 +1,10 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // `ident` has no free value vars; `n` only occurs in its type.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 lam IdxFn (n: Nat): * = Cn [mem.M 0, Idx n, Cn [mem.M 0, Idx n]];
 

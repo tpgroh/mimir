@@ -1,11 +1,11 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // `esc` uses every component of `host`'s parameter, so EXAnalysis peels the extracts up to the bare var.
 // The resulting environment is a single free var of aggregate type.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 
