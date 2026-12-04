@@ -1,10 +1,10 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Non-local exit: a loop escapes through a `found` continuation supplied by its caller.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

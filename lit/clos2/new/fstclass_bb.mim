@@ -1,10 +1,10 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Basic blocks as first-class values: stored to memory, loaded back, and selected by a runtime branch.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

@@ -1,10 +1,10 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Two closures of the same type with different environments are alive simultaneously and both called.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

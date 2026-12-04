@@ -1,11 +1,11 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // `shared` is referenced only from the bodies of two sibling closures, which are finalized in separate scopes.
 // The Rewriter's mapping for `shared` dies in between, so outerlams_ is the only thing preventing a second procedure.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

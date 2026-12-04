@@ -1,11 +1,11 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Two mutually recursive closures that both escape, packed into one tuple.
 // Crosses the hoist boundary, so the free-var analysis' cycle cache, outerlams_ and the worklist interact.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

@@ -1,11 +1,11 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
-// XFAIL: *
+// RUN: %mim -p opt %s -o - | %FileCheck %s
+// XFAIL: !roundtrip
 
 // Free type variables: closures whose types and environments mention a captured `T: *`.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 lam Thunk (T: *): * = Cn [mem.M 0, Cn [mem.M 0, T]];
 

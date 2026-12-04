@@ -1,11 +1,11 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // The one captured value has a dependent (mutable Sigma) type, so `var(1, 0)` must stay a real extract
 // instead of collapsing via `Def::proj`'s `a == 1` shortcut. The closure's own type stays closed.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 let G = Cn [mem.M 0, Cn [mem.M 0, Nat]];
 

@@ -1,11 +1,11 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Only one leaf of a nested tuple parameter is captured, so the free var is `var#1#0#1`.
 // Exercises getVarOfExt's peeling and getCovering's t-recursion to the top-most covering extract.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

@@ -1,10 +1,10 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // `get` captures `arr` and `i`, whose types mention `n`, but never uses `n` itself.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 let Getter = Cn [mem.M 0, Cn [mem.M 0, I32]];
 

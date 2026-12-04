@@ -1,4 +1,4 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // An extern's own return continuation is part of its calling convention and must stay a `Cn`,
 // while a `Cn` reached through a `Ptr` is a function value and must become a closure.
@@ -6,7 +6,7 @@
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 use core.ops.u.w;
 

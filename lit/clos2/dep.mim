@@ -1,10 +1,9 @@
-// RUN: %mim -I %S %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Dependent types across an extern boundary: in an argument, in a return type, and in a local continuation whose domain mentions the captured `m`.
 
 plugin core;
-
-import pipeline;
+plugin clos2;
 
 use core.ops.s.w;
 

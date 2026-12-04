@@ -1,10 +1,10 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // A closure is returned whose type depends on the creator's argument, once directly and once packed with it.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 lam Getter (n: Nat): * = Cn [mem.M 0, Idx n, Cn [mem.M 0, I32]];
 

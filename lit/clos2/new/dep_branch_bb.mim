@@ -1,10 +1,10 @@
-// RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // Basic blocks with dependently typed domains used as branch targets and as first-class values.
 
 plugin core;
 plugin mem;
-import pipeline;
+plugin clos2;
 
 extern con pick (m: mem.M 0, n: Nat, i j: Idx n, c: Bool, return: Cn [mem.M 0, Idx n]) =
     con choose (m: mem.M 0, k: Cn [mem.M 0, Idx n]) =
