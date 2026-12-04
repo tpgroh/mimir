@@ -74,6 +74,9 @@ const Def* HoistUp::hoistUp(const Lam* lam) {
 
     auto environment = DefVec{fvs.size(), [&](auto i) { return rewrite(fvs[i]); }};
 
+    if (auto env_t = w.tuple(environment)->type(); env_t->type() != w.type())
+        lam->blame("{} captures a type, which closures must not (assumption 7 in clos2.mim)", lam).bail();
+
     log().d("hoistUp {}, free vars {} vs {}", lam, fvs, lam->free_vars());
 
     // we want to reuse the procedure (outerlam) if it was already created.

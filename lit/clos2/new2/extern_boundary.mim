@@ -1,5 +1,4 @@
 // RUN: %mim -I %S/.. %s -o - | %FileCheck %s
-// XFAIL: *
 
 // An extern's own return continuation is part of its calling convention and must stay a `Cn`,
 // while a `Cn` reached through a `Ptr` is a function value and must become a closure.

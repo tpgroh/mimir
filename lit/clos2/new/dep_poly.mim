@@ -1,4 +1,5 @@
 // RUN: %mim -I %S/.. %s -o - | %FileCheck %s
+// XFAIL: *
 
 // Free type variables: closures whose types and environments mention a captured `T: *`.
 
