@@ -112,6 +112,16 @@ private:
         return new_mut;
     }
 
+    // A scope that binds a var hides the mappings further out for everything that depends on it.
+    // Otherwise a copy of a Known lam inside a procedure finds the procedure's environment for its own var.
+    const Def* lookup(const Def* old_def) final {
+        for (const auto& scope : scopes_ | std::views::reverse) {
+            if (auto new_def = fe::lookup(scope.old2new, old_def)) return new_def;
+            if (old_def->has_free_vars_in(scope.old_vars)) return nullptr;
+        }
+        return RWPhase::lookup(old_def);
+    }
+
     const Def* rewrite_imm_Lam(const Lam* lam) final {
         lam->blame("this should not be reachable").bail();
         return RWPhase::rewrite_imm_Lam(lam);
