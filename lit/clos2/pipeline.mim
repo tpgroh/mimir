@@ -28,6 +28,7 @@ extern lam _compile(): compile.Phase =
         compile.named "clos2.absclos_elim",
 
         // FCC optimizations will go here, before the environments become pointers
+
         compile.named "clos2.lowering",
     );
 // [pipeline]

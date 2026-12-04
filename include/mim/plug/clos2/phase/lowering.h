@@ -40,31 +40,16 @@ private:
     const Def* rewrite_mut_Lam(Lam* old_lam) final {
         if (procedures_.contains(old_lam)) return rewrite_procedure(old_lam);
 
-        // we require mem::M for closure packing.
-        // the creation will be placed at the start of the lambda in which the creation happens.
-
-        auto old_m = mem::mem_var(old_lam);
-        if (!old_m) {
-            log().d("did not find mem in {}", old_lam->type());
-            auto _ = fe::Restore(curr_mem_, {});
-            return RWPhase::rewrite_mut_Lam(old_lam);
-        }
-
-        auto& w      = new_world();
-        auto new_lam = w.mut_lam(rewrite(old_lam->type())->as<Pi>());
+        auto new_lam = new_world().mut_lam(rewrite(old_lam->type())->as<Pi>());
         map(old_lam, new_lam);
 
+        // a closure creation depends on the new lam's memory, so binding its var keeps it from leaking into other lams
         push();
         bind_old(old_lam->has_var());
         bind_new(new_lam->var()->isa<Var>());
-
-        auto rest = mem::mut_con(w); // the old body, entered with the memory after all closure creations
-        map(old_m, rest->var());
-
-        auto _  = fe::Restore(curr_mem_, mem::mem_var(new_lam));
+        auto _  = fe::Restore(curr_mem_, {});
         auto __ = enter(old_lam); // TODO: replace with _ when switching to c++26
-        rest->set(true, rewrite(old_lam->body()));
-        new_lam->set(rewrite(old_lam->filter()), w.app(rest, curr_mem_));
+        new_lam->set(rewrite(old_lam->filter()), rewrite(old_lam->body()));
         pop();
         return new_lam;
     }
@@ -95,9 +80,51 @@ private:
 
 
     const Def* rewrite_clos_call(const Def*, const Def*);
+
+    // closures used by an app are created on the app's memory, which the app then receives after the creations
     const Def* rewrite_imm_App(const App* app) final {
+        auto old_m = mem::mem_def(app->arg());
+        if (!old_m) return rewrite_app(app);
+
+        auto m0 = rewrite(old_m);
+        auto _  = fe::Restore(curr_mem_, m0);
+
+        auto done     = DefSet{};
+        auto packings = DefVec{};
+        collect_packings(app->callee(), done, packings);
+        collect_packings(app->arg(), done, packings);
+        for (auto p : packings)
+            rewrite(p);
+
+        auto new_def = rewrite_app(app);
+        if (curr_mem_ == m0) return new_def;
+        auto new_app = new_def->isa<App>();
+        if (!new_app) app->blame("cannot pass the memory after creating its closures to {}", new_def).bail();
+        return new_world().app(new_app->callee(), replace_mem(new_app->arg(), m0, curr_mem_));
+    }
+
+    const Def* rewrite_app(const App* app) {
         if (auto [c, a] = isa_clos_call(app); c) return rewrite_clos_call(c, a);
         return RWPhase::rewrite_imm_App(app);
+    }
+
+    // the packings an app uses, without those in nested mutables, which have their own memory
+    void collect_packings(const Def* def, DefSet& done, DefVec& packings) {
+        if (def->isa_mut() || !done.insert(def).second) return;
+        if (auto tuple = def->isa<Tuple>(); tuple && isa_packing(tuple).first) {
+            packings.emplace_back(tuple);
+            return;
+        }
+        for (auto op : def->ops())
+            collect_packings(op, done, packings);
+    }
+
+    // same traversal as mem::mem_def
+    const Def* replace_mem(const Def* def, const Def* from, const Def* to) {
+        if (def == from) return to;
+        auto n = def->num_projs();
+        if (n <= 1 || def->isa<Arr>() || def->type()->isa<Arr>()) return def;
+        return new_world().tuple(DefVec{n, [&](size_t i) { return replace_mem(def->proj(n, i), from, to); }});
     }
 
     std::pair<const Def*, const Def*> isa_clos_call(const App* app) {

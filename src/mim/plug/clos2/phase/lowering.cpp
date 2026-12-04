@@ -65,15 +65,13 @@ const Def* Lowering::rewrite_procedure(Lam* old_proc) {
         env             = lenv;
     }
 
-    auto rest = mem::mut_con(w);
     self_clos_[old_clos] = w.tuple({new_proc, ptr});
     map(old_clos, w.tuple({new_proc, env}));
-    map(old_arg, w.tuple(DefVec{r, [&](size_t j){ return j == 0 ? rest->var() : new_proc->var(n, k + j +1); }}));
+    map(old_arg, w.tuple(DefVec{r, [&](size_t j){ return j == 0 ? m : new_proc->var(n, k + j +1); }}));
 
-    auto _ = fe::Restore(curr_mem_, m);
+    auto _ = fe::Restore(curr_mem_, {});
     auto __ = enter(old_proc);
-    rest->set(true, rewrite(old_proc->body()));
-    new_proc->set(rewrite(old_proc->filter()), w.app(rest, curr_mem_));
+    new_proc->set(rewrite(old_proc->filter()), rewrite(old_proc->body()));
     pop();
 
     return new_proc;
