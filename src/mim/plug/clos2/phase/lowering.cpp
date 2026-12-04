@@ -27,32 +27,43 @@ const Def* Lowering::rewrite_procedure(Lam* old_proc) {
     auto ptr = new_proc->var(n, k);
     auto old_env = old_clos->proj(2, 1);
     auto e = old_env->num_projs();
-    // use lambda lifted values instead of those from the environment
-    auto env_t = w.mut_sigma(w.type_pending(), e);
-    push();
-    bind_new(env_t->var()->as<Var>());
-    auto is_lifted = [&](const Def* p) {
-        for (auto d = p; d;) {
-            if (std::ranges::contains(fvs, d)) return true;
-            auto ex = d->isa<Extract>();
-            d       = ex ? ex->tuple() : nullptr;
-        }
-        return false;
-    };
-    for (size_t i = 0; i < e; i++) {
-        auto ov = old_env->proj(e, i);
-        env_t->set(i, rewrite(ov->type()));
-        if (!is_lifted(ov))
-            map(ov, env_t->var(e, i));
-    }
-    pop();
-    auto env_ptr = w.call<core::bitcast>(w.call<mem::Ptr0>(env_t), ptr);
 
-    // now load the environment.
-    // note that this is not dead code if the loaded values are not used, because we use the returned memory thing.
-    // this load could be skiped if the environment is not used inside the body.
     assert(Axm::isa<mem::M>(old_arg->proj(r, 0)->type()) && "the first argument to a procedure should have been mem::M");
-    auto [m, env] = w.call<mem::load>(Defs{new_proc->var(n, k+1), env_ptr})->projs<2>();
+    const Def* m   = new_proc->var(n, k + 1);
+    const Def* env = w.tuple();
+
+    // an empty environment is never allocated, so there is nothing to load
+    if (e != 0) {
+        // use lambda lifted values instead of those from the environment
+        auto env_t = w.mut_sigma(w.type_pending(), e);
+        push();
+        bind_new(env_t->var()->isa<Var>());
+        auto is_lifted = [&](const Def* p) {
+            for (auto d = p; d;) {
+                if (std::ranges::contains(fvs, d)) return true;
+                auto ex = d->isa<Extract>();
+                d       = ex ? ex->tuple() : nullptr;
+            }
+            return false;
+        };
+        for (size_t i = 0; i < e; i++) {
+            auto ov = old_env->proj(e, i);
+            env_t->set(i, rewrite(ov->type()));
+            if (!is_lifted(ov))
+                map(ov, env_t->var(e, i));
+        }
+        pop();
+        auto env_type = env_t->immutabilize();
+        if (!env_type) env_type = env_t;
+        auto env_ptr = w.call<core::bitcast>(w.call<mem::Ptr0>(env_type), ptr);
+
+        // now load the environment.
+        // note that this is not dead code if the loaded values are not used, because we use the returned memory thing.
+        // this load could be skiped if the environment is not used inside the body.
+        auto [lm, lenv] = w.call<mem::load>(Defs{m, env_ptr})->projs<2>();
+        m               = lm;
+        env             = lenv;
+    }
 
     auto rest = mem::mut_con(w);
     self_clos_[old_clos] = w.tuple({new_proc, ptr});
@@ -82,8 +93,10 @@ const Def* Lowering::rewrite_packing(const Def* old_proc, const Def* old_env) {
 
     if (!curr_mem_) old_proc->blame("closure created in a continuation without memory").bail();
 
-    auto proc     = rewrite(old_proc);
-    auto env      = rewrite(old_env);
+    auto proc = rewrite(old_proc);
+    auto env  = rewrite(old_env);
+    if (env->num_projs() == 0) return w.tuple({proc, w.bot(void_ptr())});
+
     auto [m, ptr] = mem::op_alloc(env->type(), curr_mem_)->projs<2>();
     curr_mem_     = w.call<mem::store>(Defs{m, ptr, env});
     return w.tuple({proc, w.call<core::bitcast>(void_ptr(), ptr)});
