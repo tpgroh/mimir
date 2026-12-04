@@ -44,7 +44,6 @@ const Def* normalize_fold(const Def*, const Def* c, const Def* arg) {
 }
 
 const Def* normalize_zip(const Def* type, const Def* c, const Def* arg) {
-    if (arg->is_open()) return {};
     auto& w           = type->world();
     auto [ni_n, _, f] = App::uncurry_args<3>(c);
     auto [ni, n]      = ni_n->projs<2>([](const Def* def) { return Lit::isa(def); });
@@ -52,14 +51,15 @@ const Def* normalize_zip(const Def* type, const Def* c, const Def* arg) {
     if (!ni || !n) return {};
     if (ni >= w.flags().scalarize_threshold || n >= w.flags().scalarize_threshold) return {};
 
-    auto res = fe::Vector<const Def*, 32>(*n);
-    auto tup = fe::Vector<const Def*, 32>(*ni);
+    auto res = fe::Vector<const Def*, 32>(size_t(*n));
+    auto tup = fe::Vector<const Def*, 32>(size_t(*ni));
 
     for (size_t j = 0; j != n; ++j) {
         for (size_t i = 0; i != ni; ++i)
             tup[i] = arg->proj(*ni, i)->proj(*n, j);
 
         res[j] = w.app(f, tup);
+        if (res[j]->is_open()) return nullptr;
     }
 
     return w.tuple(res);
@@ -143,7 +143,7 @@ const Def* normalize_diff(const Def* type, const Def* c, const Def* arg) {
             auto defs = DefVec();
             auto drop = fe::Bitset();
             for (auto opi : tup_is->ops())
-                drop.set(Lit::as(opi));
+                drop.set(Lit::as<size_t>(opi));
 
             for (size_t i = 0, e = tup_vec->num_ops(); i != e; ++i)
                 if (!drop.test(i)) defs.emplace_back(tup_vec->op(i));
@@ -158,7 +158,7 @@ const Def* normalize_diff(const Def* type, const Def* c, const Def* arg) {
         }
     }
 
-    if (auto tup_pack = vec->isa_imm<Pack>()) return w.pack(*n - *m, tup_pack->body());
+    if (auto tup_pack = vec->isa_imm<Pack>()) return w.pack(u64(*n - *m), tup_pack->body());
 
     return nullptr;
 }

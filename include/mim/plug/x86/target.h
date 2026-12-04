@@ -1,0 +1,50 @@
+#pragma once
+
+#include <mim/plug/mach/target.h>
+
+#include "mim/plug/x86/x86.h"
+
+namespace mim::plug::x86 {
+
+/// The machine facts of the x86-64 backend; the ABI is System V AMD64.
+class Target : public mach::Target {
+public:
+    Target()
+        : mach::Target("x86", Plugin_Id) {}
+
+    /// The hardware encoding pairs each condition code with its negation in bit 0.
+    size_t negate_cc(size_t c) const final { return c ^ 1; }
+    static_assert((Annex::flags2sub(Annex::flags(cc::l)) ^ 1) == Annex::flags2sub(Annex::flags(cc::ge)));
+
+    bool is_mem_insn(const App* app) const final;
+
+    size_t num_regs(Class cls) const final { return cls == Gpr ? Num_Regs : cls == Fpr ? Num_Xmm : cls == Flags; }
+    bool reserved(Class cls, size_t r) const final { return cls == Gpr && x86::reserved(r); }
+    /// The XMM registers and the flags are all caller-saved.
+    bool caller_saved(Class cls, size_t r) const final { return cls != Gpr || Caller_Saved[r]; }
+    /// The XMM registers are their own argument registers.
+    size_t num_arg_regs(Class cls) const final { return cls == Gpr ? Arg_Regs.size() : cls == Fpr ? 8 : 0; }
+    size_t arg_reg(Class cls, size_t i) const final { return cls == Gpr ? Arg_Regs[i] : i; }
+    size_t ret_reg(Class cls) const final { return cls == Gpr ? encoding(reg::rax) : 0; }
+
+    mach::Constraint constraint(const App* insn) const final;
+    /// Swaps a commutative operation whose other operand dies and turns such a `sub` into an `rsub`.
+    /// Otherwise, it turns an `imul` by a literal into an `imul3` and an `add` into an `add3`.
+    const App* untie(const App* insn, const DefSet& after, const Def* phi) const final;
+    /// An `add` as an `add3`.
+    const App* keep_flags(const App* insn) const final;
+    /// `test (x, x)` after the 32- or 64-bit `and`, `or`, or `xor` that yields `x`, `cmp (a, b)` after `sub (a, b)`,
+    /// and `test (x, x)` after the `add`, `sub`, `inc`, or `dec` that yields `x` for readers of ZF, SF, and PF only.
+    bool shares_flags(const App* producer,
+                      fe::View<const Def*> producer_ops,
+                      const App* setter,
+                      fe::View<const Def*> setter_ops,
+                      fe::View<const Def*> readers) const final;
+    /// A literal that fits a sign-extended 32-bit immediate.
+    bool fits_imm(const Def* lit) const final { return x86::fits_imm(lit); }
+    bool is_removable(const App* insn) const final;
+    /// The catalog µarch closest to the host's by `cpuid`; `x86-64-v3` for any other x86-64 host.
+    std::optional<std::string_view> host_arch() const final;
+};
+
+} // namespace mim::plug::x86

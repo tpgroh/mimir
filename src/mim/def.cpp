@@ -27,8 +27,8 @@ std::ostream& DefKey::stream(std::ostream& os, const Def* d) { return os << d->s
  */
 
 Def::Def(World* world, Node node, const Def* type, Defs ops, flags_t flags)
-    : world_(world)
-    , flags_(flags)
+    : flags_(flags)
+    , world_(world)
     , node_(node)
     , mut_(false)
     , external_(false)
@@ -43,7 +43,7 @@ Def::Def(World* world, Node node, const Def* type, Defs ops, flags_t flags)
 
     // A gid is a u32, so two of them - or a Node and one - share a single hash step.
     auto h = fe::hash_combine(0, u64(node) << 32 | (type ? type->gid() : 0));
-    h      = fe::hash_combine(h, flags_);
+    h      = fe::hash_combine(h, flags);
 
     auto has_hole = type && type->has_hole_;
 
@@ -80,7 +80,7 @@ void Def::collect_locals() {
     if (type()) collect(type());
     for (auto op : ops())
         if (node() == Node::Proxy)
-            collect(op, flags_ & Proxy::Vars_Bit, flags_ & Proxy::Muts_Bit);
+            collect(op, bool(flags() & Proxy::Vars_Bit), bool(flags() & Proxy::Muts_Bit));
         else
             collect(op);
 
@@ -105,8 +105,8 @@ Def::Def(Node node, const Def* type, size_t num_ops, flags_t flags)
 }
 
 Def::Def(Node node, Def* binder)
-    : binder_(binder) // the binder is stored here instead of as an op, so a Var stays out of the operand graph
-    , flags_(0)
+    : flags_(0)
+    , binder_(binder) // the binder is stored here instead of as an op, so a Var stays out of the operand graph
     , node_(node)
     , mut_(false)
     , external_(false)
@@ -240,7 +240,8 @@ const Def* Def::var_type() {
     switch (mut_node()) {
         case MutNode::Lam:     return as<Lam >()->dom();
         case MutNode::Pi:      return as<Pi  >()->dom();
-        case MutNode::Rule:    return as<Rule>()->dom();
+        case MutNode::Rho:     return as<Rho >()->dom();
+        case MutNode::Rule:    return as<Rule>()->meta();
         case MutNode::Arr:
         case MutNode::Pack:    return world().type_indices(as<Seq>()->shape());
         case MutNode::Sigma:   return this;
@@ -555,6 +556,12 @@ bool Def::less   (const Def* a, const Def* b) { return cmp_<Cmp::L>(a, b); }
 bool Def::greater(const Def* a, const Def* b) { return cmp_<Cmp::G>(a, b); }
 // clang-format on
 
+bool Def::commute(const Def* a, const Def* b) {
+    auto la = Lit::isa(a), lb = Lit::isa(b);
+    if (la || lb) return la && !lb;
+    return greater(a, b);
+}
+
 // clang-format off
 
 /*
@@ -573,8 +580,12 @@ const Def* Def::immutabilize() {
         }
         case MutNode::Sigma:   return is_immutabilizable() ? w.sigma(ops()) : nullptr;
         case MutNode::Variant: return is_immutabilizable() ? w.variant(ops()) : nullptr;
-        case MutNode::Rule:    return nullptr; // TODO should we ever immutabilize Rules?
+        case MutNode::Rho: {
+            auto rho = as<Rho>();
+            return is_immutabilizable() ? w.rho(rho->dom(), rho->codom()) : nullptr;
+        }
         case MutNode::Lam:
+        case MutNode::Rule:
         case MutNode::Hole:    return nullptr;
         case MutNode::Arr:
         case MutNode::Pack: {
@@ -585,7 +596,7 @@ const Def* Def::immutabilize() {
             // below the threshold an unrollable Seq becomes an explicit Sigma/Tuple
             if (auto n = seq->shape().is_fused() ? std::nullopt : Lit::isa(seq->arity());
                 n && *n < w.flags().scalarize_threshold) {
-                auto elems = DefVec(*n, [&](size_t i) { return seq->reduce(w.lit_idx(*n, i)); });
+                auto elems = DefVec(size_t(*n), [&](size_t i) { return seq->reduce(w.lit_idx(*n, i)); });
                 return arr ? w.sigma(elems) : w.tuple(elems);
             }
             return nullptr;
@@ -602,6 +613,7 @@ size_t Def::reduction_offset() const noexcept {
         case MutNode::Arr:
         case MutNode::Pack:
         case MutNode::Pi:
+        case MutNode::Rho:
         case MutNode::Rule:    return 1;
         case MutNode::Hole:
         case MutNode::Variant: return size_t(-1);
@@ -639,8 +651,9 @@ static bool is_seq_arity(const Def* def) {
     return false;
 }
 
-nat_t Def::num_tprojs() const {
-    if (auto a = Lit::isa(arity()); a && (*a < world().flags().scalarize_threshold || !is_seq_arity(this))) return *a;
+size_t Def::num_tprojs() const {
+    if (auto a = Lit::isa(arity()); a && (*a < world().flags().scalarize_threshold || !is_seq_arity(this)))
+        return size_t(*a);
     return 1;
 }
 
@@ -658,7 +671,7 @@ const Def* Def::proj(nat_t a, nat_t i) const {
         return seq->reduce(w.lit_idx(a, i));
     }
 
-    if (isa<Prod>()) return op(i);
+    if (isa<Prod>()) return op(size_t(i));
 
     return world().extract(this, a, i); // only compute world() on the path that needs it
 }
@@ -679,7 +692,7 @@ std::optional<nat_t> Idx::isa_lit(const Def* def) {
     return {};
 }
 
-nat_t Idx::size2bitwidth(const Def* size) {
+u64 Idx::size2bitwidth(const Def* size) {
     if (auto s = Lit::isa(size)) return size2bitwidth(*s);
     return 64;
 }

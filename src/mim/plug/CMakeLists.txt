@@ -22,8 +22,10 @@ set(MIM_PLUGINS
     tensor
     tuple
     vec
-    x86
 )
+if(MIM_NATIVE_BACKENDS)
+    list(APPEND MIM_PLUGINS arm arm_isel mach x86 x86_isel)
+endif()
 
 foreach(PLUGIN IN LISTS MIM_PLUGINS)
     add_subdirectory(${PLUGIN})
@@ -54,6 +56,34 @@ if(MIM_STATIC_PLUGINS)
 endif()
 
 add_dependencies(mim_all mim_all_plugins)
+
+# Generates the rule table `isel_rules.h` and the machine facts `insn_table.h` of the native backend BACKEND from its isel plugin ISEL.
+# Generating needs BACKEND's `.mim` but no native backend's library.
+function(mim_isel_rules BACKEND ISEL)
+    set(RULES "${CMAKE_BINARY_DIR}/include/mim/plug/${BACKEND}/isel_rules.h")
+    set(FACTS "${CMAKE_BINARY_DIR}/include/mim/plug/${BACKEND}/insn_table.h")
+    set(GEN   "${CMAKE_CURRENT_BINARY_DIR}/${ISEL}_gen.mim")
+    file(GENERATE OUTPUT "${GEN}" CONTENT
+        "plugin compile;\nplugin ${ISEL};\nextern lam _compile (): compile.Phase = ${ISEL}.gen;\n"
+    )
+    set(PLUGINS ${MIM_PLUGIN_LIST})
+    list(REMOVE_ITEM PLUGINS arm x86)
+    list(TRANSFORM PLUGINS PREPEND "mim_")
+    add_custom_command(
+        OUTPUT "${RULES}" "${FACTS}"
+        COMMAND $<TARGET_FILE:mim> "${GEN}" -P "${MIM_PLUGIN_DIR}" -X "${ISEL}:o=${RULES}" -X "${ISEL}:facts=${FACTS}"
+        DEPENDS mim ${PLUGINS} mim_internal_${BACKEND} "${MIM_PLUGIN_DIR}/${BACKEND}.mim" "${MIM_PLUGIN_DIR}/${ISEL}.mim"
+        COMMENT "Generating the ${BACKEND} instruction-selection rules"
+        VERBATIM
+    )
+    add_custom_target(mim_${BACKEND}_isel_rules DEPENDS "${RULES}")
+    add_dependencies(mim_${BACKEND} mim_${BACKEND}_isel_rules)
+endfunction()
+
+if(MIM_NATIVE_BACKENDS)
+    mim_isel_rules(arm arm_isel)
+    mim_isel_rules(x86 x86_isel)
+endif()
 
 # `--bootstrap` never loads the plugin libraries, so it cannot exercise the normalizers an annex
 # relies on: a type error in a .mim only surfaces once something imports it for real.

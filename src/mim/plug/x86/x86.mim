@@ -5,8 +5,8 @@
 /// [TOC]
 ///
 /// The native x86-64 backend.
-/// Loading this plugin (`mim foo.mim -p x86`) appends instruction selection and emission to the compilation pipeline.
-/// Instruction selection rewrites `core`, `math`, and `mem` into the axioms below.
+/// Loading this plugin (`mim foo.mim -p x86`) appends instruction selection, register allocation, and emission to the compilation pipeline.
+/// Instruction selection rewrites `core`, `math`, and `mem` into the axioms below and `mach.slot`; register allocation is the phases of `mach`.
 /// A literal operand of an instruction is an immediate and has to fit its encoding; `mov` puts any other constant into a register.
 /// Registers are no concern of these types; register allocation introduces them later.
 /// The schedule is the `mem.M 0` chain: memory instructions sit on it, and scheduling threads all other instructions onto it via `sched`.
@@ -15,64 +15,11 @@
 ///
 plugin core;
 plugin mem;
+plugin math;
+plugin mach;
 plugin opt;
 plugin refly;
 import compile;
-///
-/// ## Types
-///
-/// ### Flags
-///
-/// The flags register.
-///
-axm Flags: *;
-///
-/// ### Addr
-///
-/// A memory operand `disp(base, index, scale)`; the `Bool` states whether it has an index.
-/// It is no value and occupies no register of its own; only memory instructions and `lea` take one.
-///
-axm Addr: Bool → *;
-///
-/// ### Base
-///
-/// An address `disp(base)` without an index.
-///
-anx let Base = Addr ff;
-///
-/// ### Index
-///
-/// An address `disp(base, index, scale)`.
-///
-anx let Index = Addr tt;
-///
-/// ### addr
-///
-/// `addr (disp, base)` addresses `disp + base`, like AT&T's `disp(base)`.
-/// A literal `0I64` as `base` means there is none.
-///
-axm addr: [disp: I32, base: I64] → Base;
-///
-/// ### index
-///
-/// `index a (i, scale)` addresses `a + (i << scale)`, like AT&T's `disp(base, index, scale)`.
-/// An address has at most one index.
-///
-axm index: Base → [index: I64, scale: I2] → Index;
-///
-/// These lets name the scales.
-///
-anx let scale_1 = 0I2;
-anx let scale_2 = 1I2;
-anx let scale_4 = 2I2;
-anx let scale_8 = 3I2;
-///
-/// ### Spill
-///
-/// A spill slot holding a value of type `Idx s`.
-/// It is no register value; slot assignment gives it a place in the stack frame.
-///
-axm Spill: Nat → *;
 ///
 /// ## Operand Sizes
 ///
@@ -85,9 +32,8 @@ lam is (s n: Nat): Bool = core.ncmp.e (s, n);
 ///
 /// `i8`, `i16`, `i32`, or `i64`.
 ///
-anx lam gpr (s: Nat): Nat =
-    let ok = core.bit2.or 0 (core.bit2.or 0 (is (s, i8), is (s, i16)), core.bit2.or 0 (is (s, i32), is (s, i64)));
-    refly.check (ok, s, "x86: operand size must be i8, i16, i32, or i64");
+anx lam is_gpr (s: Nat): Bool = core.bit2.or 0 (core.bit2.or 0 (is (s, i8), is (s, i16)), core.bit2.or 0 (is (s, i32), is (s, i64)));
+anx lam gpr (s: Nat): Nat = refly.check (is_gpr s, s, "x86: operand size must be i8, i16, i32, or i64");
 ///
 /// ### gpr16
 ///
@@ -115,34 +61,25 @@ anx lam logic (s: Nat): Nat =
 ///
 /// `op r, addr`: `rm f (m, a, addr)` is `f (a, b)` with `b` loaded from `addr`.
 ///
-axm rm: {s: Nat, C: *, i: Bool} → («2; Idx s» → C) → [mem.M 0, Idx s, Addr i] → [mem.M 0, C];
+axm rm: {T C: *, i: Bool} → («2; T» → C) → [mem.M 0, T, mach.Addr i] → [mem.M 0, C];
+///
+/// ### rm1
+///
+/// `op r, addr` of a unary operation: `rm1 f (m, addr)` is `f b` with `b` loaded from `addr`.
+///
+axm rm1: {T C: *, i: Bool} → (T → C) → [mem.M 0, mach.Addr i] → [mem.M 0, C];
 ///
 /// ### mr
 ///
 /// `op addr, r`: `mr f (m, addr, b)` stores `f (a, b)` to `addr` with `a` loaded from `addr`.
 ///
-axm mr: {s: Nat, i: Bool} → («2; Idx s» → Idx s) → [mem.M 0, Addr i, Idx s] → mem.M 0;
-///
-/// ### sched
-///
-/// Places the pure instruction `f x` on the `mem.M 0` chain right after `m`: `let (m, y) = x86.sched x86.add m (a, b)`.
-/// The chain token makes each placement a distinct Def, so copies, spills, and reloads at different points never merge.
-///
-axm sched: {D C: *} → (D → C) → mem.M 0 → D → [mem.M 0, C];
+axm mr: {s: Nat, C: *, i: Bool} → («2; Idx s» → C) → [mem.M 0, mach.Addr i, Idx s] → mem.M 0;
 ///
 /// ## Registers
 ///
-/// ### in
-///
-/// `in r v` is `v`, which lives in register `r`; the operand size `s` selects the subregister.
-/// Register allocation wraps every use of a value, so all uses of `v` share one `in r v`.
-/// It is no instruction: it is neither scheduled nor on the chain.
-///
-axm in: [r: I4] → {s: Nat} → Idx s → Idx s;
-///
 /// ### reg
 ///
-/// The general-purpose registers in hardware encoding order.
+/// The general-purpose registers in hardware encoding order, as the register `r` of `mach.in r v`; the operand size selects the subregister.
 /// A register's subtag is its hardware encoding, so they have to stay in this order.
 ///
 pub mod reg
@@ -164,13 +101,44 @@ pub mod reg
     anx let r15 = 15I4;
 end
 ///
+/// ### xmm
+///
+/// The floating-point registers in hardware encoding order, as the register `r` of `mach.in r v` for a `math.F pe` value `v`.
+/// A register's subtag is its hardware encoding, so they have to stay in this order.
+///
+pub mod xmm
+    anx let xmm0  = 0I4;
+    anx let xmm1  = 1I4;
+    anx let xmm2  = 2I4;
+    anx let xmm3  = 3I4;
+    anx let xmm4  = 4I4;
+    anx let xmm5  = 5I4;
+    anx let xmm6  = 6I4;
+    anx let xmm7  = 7I4;
+    anx let xmm8  = 8I4;
+    anx let xmm9  = 9I4;
+    anx let xmm10 = 10I4;
+    anx let xmm11 = 11I4;
+    anx let xmm12 = 12I4;
+    anx let xmm13 = 13I4;
+    anx let xmm14 = 14I4;
+    anx let xmm15 = 15I4;
+end
+///
 /// ## Instructions
 ///
 /// ### lea
 ///
 /// `lea r, addr` materializes an address as a value.
+/// The address `mach.addr (0, b)` is `b`, and `mach.addr (d, 0)` the literal `d`.
 ///
-axm lea: {i: Bool} → Addr i → I64;
+axm lea: {i: Bool} → mach.Addr i → I64, normalize_lea;
+///
+/// ### absolute
+///
+/// The literal `x` as an address: the displacement `mach.addr (x, 0)` if it fits a sign-extended `i32`, else `mach.addr (0, mov x)`.
+///
+axm absolute: I64 → mach.Base, normalize_absolute;
 ///
 /// ### mov
 ///
@@ -182,39 +150,47 @@ axm mov: {s: Nat} → Idx s → Idx (logic s);
 ///
 /// `mov r, addr`.
 ///
-axm load: [s: Nat] → {i: Bool} → [mem.M 0, Addr i] → [mem.M 0, Idx (gpr s)];
+axm load: [s: Nat] → {i: Bool} → [mem.M 0, mach.Addr i] → [mem.M 0, Idx (gpr s)];
 ///
 /// ### store
 ///
 /// `mov addr, r`.
 ///
-axm store: {s: Nat, i: Bool} → [mem.M 0, Addr i, Idx s] → mem.M 0;
-///
-/// ### slot
-///
-/// Reserves `n` bytes in the stack frame and yields their address via `lea`.
-///
-axm slot: [n: Nat] → mem.M 0 → [mem.M 0, I64];
-///
-/// ### spill
-///
-/// `spill x` stores `x` into a spill slot; it is placed on the chain via `sched` like any other pure instruction.
-///
-axm spill: {s: Nat} → Idx s → Spill s;
-///
-/// ### reload
-///
-/// `reload x` loads `x` from its spill slot.
-///
-axm reload: {s: Nat} → Spill s → Idx s;
+axm store: {s: Nat, i: Bool} → [mem.M 0, mach.Addr i, Idx s] → mem.M 0;
 ///
 /// ### Arithmetic
 ///
 /// Two-address arithmetic `op r, r/imm`.
 ///
-axm (add, sub): {s: Nat} → «2; Idx s» → Idx (gpr s);
+axm (add, sub):     {s: Nat} → «2; Idx s» → Idx (gpr   s);
 axm (and, or, xor): {s: Nat} → «2; Idx s» → Idx (logic s);
-axm imul: {s: Nat} → «2; Idx s» → Idx (gpr16 s);
+axm imul:           {s: Nat} → «2; Idx s» → Idx (gpr16 s);
+///
+/// ### add3
+///
+/// Three-address `add` as `lea`, so neither operand is overwritten; it leaves the flags alone.
+///
+axm add3: {s: Nat} → «2; Idx s» → Idx (gpr s);
+///
+/// ### rsub
+///
+/// `rsub (a, b)` is `a - b` overwriting `b` instead of `a`, as `neg b; add a, b`.
+/// Only `mach.constrain` introduces it, where `a` stays live and `b` dies.
+///
+axm rsub: {s: Nat} → «2; Idx s» → Idx (gpr s);
+///
+/// ### imul3
+///
+/// `imul3 (a, b)` is `imul $b, a, r`: a product with the literal `b` that does not overwrite `a`.
+/// Only `mach.constrain` introduces it, where `a` stays live.
+///
+axm imul3: {s: Nat} → «2; Idx s» → Idx (gpr16 s);
+///
+/// ### inc, dec
+///
+/// `inc r` and `dec r`, i.e., `a + 1` and `a - 1` in place.
+///
+axm (inc, dec): {s: Nat} → Idx s → Idx (gpr s);
 ///
 /// ### Division
 ///
@@ -230,15 +206,22 @@ axm (shl, shr, sar): {s: Nat} → «2; Idx s» → Idx (gpr s);
 ///
 /// ### Conversions
 ///
-/// `movzx`, `movsx`, and truncation to the low bits of the register.
+/// `movzx`, `movsx`, and truncation to the low bits of the register; they fold a literal.
+/// The extensions take their source size explicitly, since a folded load (`x86.rm1`) leaves no operand to infer it from.
 ///
-axm (movzx, movsx, trunc): {s: Nat} → [d: Nat] → Idx s → Idx d;
+axm movzx: [s: Nat] → [d: Nat] → Idx s → Idx d, normalize_movzx;
+axm movsx: [s: Nat] → [d: Nat] → Idx s → Idx d, normalize_movsx;
+axm trunc: {s: Nat} → [d: Nat] → Idx s → Idx d, normalize_trunc;
+///
+/// `zero x` is `x` with the bits of its register above `s` cleared, as `mach.zext` expects.
+///
+axm zero: {s: Nat} → Idx s → Idx s;
 ///
 /// ### Comparisons
 ///
 /// `cmp r, r/imm` and `test r, r/imm`.
 ///
-axm (cmp, test): {s: Nat} → «2; Idx s» → Flags;
+axm (cmp, test): {s: Nat} → «2; Idx s» → mach.Flags;
 ///
 /// ### Condition Codes
 ///
@@ -267,13 +250,92 @@ axm (cmp, test): {s: Nat} → «2; Idx s» → Flags;
 ///
 /// Tests a condition code on the flags: `jcc` as a branch condition, `setcc` otherwise.
 ///
-axm cc.(o, no, b, ae, e, ne, be, a, s, ns, p, np, l, ge, le, g): Flags → Bool;
+axm cc.(o, no, b, ae, e, ne, be, a, s, ns, p, np, l, ge, le, g): mach.Flags → Bool;
 ///
 /// #### cmovcc
 ///
 /// `cmovcc.l (f, x, y)` yields `y` if `l` holds on `f`, else `x`, like `(x, y)#cond`.
 ///
-axm cmovcc.(o, no, b, ae, e, ne, be, a, s, ns, p, np, l, ge, le, g): {s: Nat} → [Flags, Idx s, Idx s] → Idx (gpr16 s);
+/// `cmovcc.ne (test (cc.l f, cc.l f), x, y)` normalizes to `cmovcc.l (f, x, y)`.
+///
+axm cmovcc.(o, no, b, ae, e, ne, be, a, s, ns, p, np, l, ge, le, g): {s: Nat} → [mach.Flags, Idx s, Idx s] → Idx (gpr16 s), normalize_cmovcc;
+///
+/// ## Floating-Point Instructions
+///
+/// Floating-point values live in the XMM registers; the type `math.F pe` is one value, so its format depends on `pe`.
+/// An operand is never an immediate: a literal is materialized by `fmov` first.
+///
+/// ### fmov
+///
+/// `mov r, imm` materializes a floating-point constant from the constant pool.
+///
+axm fmov: {pe: «2; Nat»} → math.F pe → math.F (mach.fpe pe);
+///
+/// ### fload
+///
+/// `movss`/`movsd r, addr`.
+///
+axm fload: [pe: «2; Nat»] → {i: Bool} → [mem.M 0, mach.Addr i] → [mem.M 0, math.F (mach.fpe pe)];
+///
+/// ### fstore
+///
+/// `movss`/`movsd addr, r`.
+///
+axm fstore: {pe: «2; Nat», i: Bool} → [mem.M 0, mach.Addr i, math.F pe] → mem.M (mach.fok pe 0);
+///
+/// ### Floating-Point Arithmetic
+///
+/// Two-address arithmetic `op r, r`.
+///
+axm (fadd, fsub, fmul, fdiv): {pe: «2; Nat»} → «2; math.F pe» → math.F (mach.fpe pe);
+///
+/// ### Floating-Point Unary
+///
+/// `sqrtss`/`sqrtsd` and `andps`/`andpd` with a mask clearing the sign bit.
+///
+axm (fsqrt, fabs): {pe: «2; Nat»} → math.F pe → math.F (mach.fpe pe);
+///
+/// ### fcmp
+///
+/// Floating-point comparison; the predicates are those of `math.cmp` in its order:
+///
+/// | Subtag | Meaning                       |
+/// |--------|-------------------------------|
+/// | `f`    | always false                  |
+/// | `e`    | ordered and equal             |
+/// | `l`    | ordered and less              |
+/// | `le`   | ordered and less or equal     |
+/// | `g`    | ordered and greater           |
+/// | `ge`   | ordered and greater or equal  |
+/// | `ne`   | ordered and not equal         |
+/// | `o`    | ordered (no NaNs)             |
+/// | `u`    | unordered (either is NaN)     |
+/// | `ue`   | unordered or equal            |
+/// | `ul`   | unordered or less             |
+/// | `ule`  | unordered or less or equal    |
+/// | `ug`   | unordered or greater          |
+/// | `uge`  | unordered or greater or equal |
+/// | `une`  | unordered or not equal        |
+/// | `t`    | always true                   |
+///
+axm fcmp.(f, e, l, le, g, ge, ne, o, u, ue, ul, ule, ug, uge, une, t): {pe: «2; Nat»} → «2; math.F pe» → Idx (mach.fok pe 2);
+///
+/// ### fsel
+///
+/// `fsel (c, x, y)` yields `y` if `c` holds, else `x`, like `(x, y)#c`.
+///
+axm fsel: {pe: «2; Nat»} → [Bool, math.F pe, math.F pe] → math.F (mach.fpe pe);
+///
+/// ### Floating-Point Conversions
+///
+/// Both formats and sizes are explicit, since a folded load (`x86.rm1`) leaves no operand to infer them from.
+/// The instances of `x86_isel` name the sizes; only `i32` and `i64` are supported.
+///
+axm i2f: [s: Nat] → [pe: «2; Nat»] → Idx s → math.F (mach.fpe pe);
+axm u2f: [s: Nat] → [pe: «2; Nat»] → Idx s → math.F (mach.fpe pe);
+axm f2i: [pe: «2; Nat»] → [s: Nat] → math.F pe → Idx (mach.fok pe s);
+axm f2u: [pe: «2; Nat»] → [s: Nat] → math.F pe → Idx (mach.fok pe s);
+axm f2f: [spe: «2; Nat»] → [dpe: «2; Nat»] → math.F spe → math.F (mach.fpe dpe);
 ///
 /// ## Phases
 ///
@@ -284,46 +346,8 @@ axm cmovcc.(o, no, b, ae, e, ne, be, a, s, ns, p, np, l, ge, le, g): {s: Nat} �
 ///
 axm isel: compile.Phase;
 ///
-/// ### schedule
-///
-/// Threads every instruction of a block onto the block's `mem.M 0` chain.
-/// Expects every continuation to take a `mem.M 0`.
-///
-axm schedule: compile.Phase;
-///
-/// ### spilling
-///
-/// Spills and reloads until at most `k` general-purpose values are live at every point (Braun & Hack, CC 2009).
-/// `k` is 14 by default and `-X x86:k=<n>` overrides it.
-///
-axm spilling: compile.Phase;
-///
-/// ### constrain
-///
-/// Moves the operands that an instruction needs in a fixed register, and a two-address operand that stays live, into a fresh continuation right before it.
-/// The jump is the copy, so the copies' live ranges end at the instruction and the interference graph stays chordal.
-/// The fixed operands are wrapped in `in`.
-/// Likewise, a fixed result that stays live is passed on to a fresh continuation right after its instruction.
-///
-axm constrain: compile.Phase;
-///
-/// ### color
-///
-/// Assigns a register to every general-purpose value by one PBQP per function (Buchwald, Zwinkau, Bersch, CC 2011) and wraps each use of a value in `in`.
-/// Jumps, calls, and returns are parallel copies: their arguments only prefer the registers of the parameters they bind.
-/// Removes chain instructions whose results are all dead.
-/// `-X x86:color-dot=<file>` writes the PBQP graph of each function in Graphviz DOT format, with the chosen options highlighted.
-///
-axm color: compile.Phase;
-///
 /// ### emit
 ///
 /// Emits GNU assembler code (AT&T syntax) to `<world>.s`.
 ///
 axm emit: compile.Phase;
-///
-/// ### live
-///
-/// Prints the liveness of every scheduled function to stdout, or to `-X x86:live=<file>`: per block the live-in and live-out values and the maximum number of live values (general-purpose registers, flags).
-///
-axm live: compile.Phase;

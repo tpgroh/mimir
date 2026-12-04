@@ -13,8 +13,8 @@ const Def* op64(World& w, wrap id, const Def* a, const Def* b) { return w.call(i
 /// The signed representative of @p x in `Idx s` as `I64`.
 const Def* sext(World& w, nat_t s, const Def* x) {
     auto z   = zext(w, x);
-    auto neg = w.call(icmp::ug, Defs{z, w.lit_i64((s - 1) / 2)});
-    return w.select(neg, op64(w, wrap::sub, z, w.lit_i64(s)), z);
+    auto neg = w.call(icmp::ug, Defs{z, w.lit_i64(u64((s - 1) / 2))});
+    return w.select(neg, op64(w, wrap::sub, z, w.lit_i64(u64(s))), z);
 }
 
 /// The `I64` @p y, which is below @p s, as a widened `Idx s`.
@@ -27,7 +27,7 @@ const Def* mod_s(World& w, nat_t s, const Def* y) {
     auto zero = w.lit_i64(0);
     auto neg  = w.call(icmp::sl, Defs{y, zero});
     auto m    = mod_u(w, s, w.select(neg, op64(w, wrap::sub, zero, y), y));
-    auto flip = w.select(w.call(icmp::e, Defs{m, zero}), zero, op64(w, wrap::sub, w.lit_i64(s), m));
+    auto flip = w.select(w.call(icmp::e, Defs{m, zero}), zero, op64(w, wrap::sub, w.lit_i64(u64(s)), m));
     return narrow(w, s, w.select(neg, flip, m));
 }
 
@@ -39,25 +39,59 @@ const Def* mod_s_mem(World& w, nat_t s, const Def* r) {
 
 const Def* add(World& w, nat_t s, const Def* a, const Def* b) {
     auto t    = op64(w, wrap::add, a, b);
-    auto over = w.call(icmp::uge, Defs{t, w.lit_i64(s)});
+    auto over = w.call(icmp::uge, Defs{t, w.lit_i64(u64(s))});
     // Two values below `s` only wrap around `I64` if `s` exceeds `2^63`; `t < a` catches that.
     if (s > 1_n << 63) over = w.call(bit2::or_, 0_n, Defs{w.call(icmp::ul, Defs{t, a}), over});
-    return narrow(w, s, w.select(over, op64(w, wrap::sub, t, w.lit_i64(s)), t));
+    return narrow(w, s, w.select(over, op64(w, wrap::sub, t, w.lit_i64(u64(s))), t));
 }
 
 const Def* sub(World& w, nat_t s, const Def* a, const Def* b) {
     auto d = op64(w, wrap::sub, a, b);
-    return narrow(w, s, w.select(w.call(icmp::ul, Defs{a, b}), op64(w, wrap::add, d, w.lit_i64(s)), d));
+    return narrow(w, s, w.select(w.call(icmp::ul, Defs{a, b}), op64(w, wrap::add, d, w.lit_i64(u64(s))), d));
 }
 
 /// The product of the widened `Idx s` values @p a and @p b.
 const Def* mul(World& w, nat_t s, const Def* a, const Def* b) { return w.call<mulrem>(w.lit_nat(s), Defs{a, b}); }
 
+flags_t base_of(const App* app) {
+    auto axm = app->axm();
+    return axm ? axm->base() : 0;
+}
+
+/// Does the op @p app keep values of `Idx s` in range, so that it computes the same on the widened `Idx s`?
+bool in_range(const App* app) {
+    auto base = base_of(app);
+    return base == Annex::base<wrap>() || base == Annex::base<icmp>() || base == Annex::base<shr>()
+        || base == Annex::base<extrema>() || base == Annex::base<div>() || base == Annex::base<conv>()
+        || base == Annex::base<idx2nat>();
+}
+
+/// The size of the `Idx` @p type, unless it is a literal.
+const Def* isa_dyn_idx(const Def* type) {
+    if (auto s = Idx::isa(type); s && !Lit::isa(s)) return s;
+    return nullptr;
+}
+
+/// Is a size among the implicit arguments @p implicit a dynamic one?
+bool has_dyn_size(const Def* implicit) {
+    for (auto a : implicit->projs())
+        if (a->type()->isa<Nat>() && !Lit::isa(a)) return true;
+    return false;
+}
+
+/// Is the core operation @p app generic in the size of its `Idx` operands and result, which its implicit arguments
+/// state?
+bool sized(const App* app) {
+    if (in_range(app)) return true;
+    auto base = base_of(app);
+    return base == Annex::base<bit1>() || base == Annex::base<bit2>() || base == Annex::base<abs>();
+}
+
 /// The bits of @p x as `I64`, zero-extended if @p x is narrower.
 const Def* bits(World& w, const Def* x) {
     auto type = x->type();
     if (!Idx::isa(type) && !type->isa<Nat>())
-        if (auto size = Lit::isa(op(trait::size, type)); size && *size < 8)
+        if (auto size = Lit::isa<u64>(op(trait::size, type)); size && *size < 8)
             return zext(w, w.call<bitcast>(w.type_int(8 * *size), x));
     return w.call<bitcast>(w.type_i64(), x);
 }
@@ -65,23 +99,45 @@ const Def* bits(World& w, const Def* x) {
 
 } // namespace
 
+LegalizeIdx::LegalizeIdx(World& world, flags_t annex)
+    : RWPhase(world, annex)
+    , dyn_(annex == Annex::base<legalize_dyn_idx>()) {}
+
+std::optional<nat_t> LegalizeIdx::odd(const Def* type) const { return dyn_ ? std::nullopt : isa_odd_idx(type); }
+std::optional<nat_t> LegalizeIdx::odd_op(const Def* def) const { return dyn_ ? std::nullopt : isa_odd_idx_op(def); }
+const Def* LegalizeIdx::dyn_idx(const Def* type) const { return dyn_ ? isa_dyn_idx(type) : nullptr; }
+
 const Def* LegalizeIdx::rewrite_imm_App(const App* app) {
     auto& w = new_world();
     auto zx = [&](const Def* d) { return zext(w, rewrite(d)); };
     auto sx = [&](nat_t s, const Def* d) { return sext(w, s, rewrite(d)); };
 
-    if (auto s = isa_odd_idx(app)) return w.type_idx(widen_idx(*s));
+    if (auto s = odd(app)) return w.type_idx(widen_idx(*s));
+    // Like the backends, `I64` ignores a dynamic modulus.
+    if (dyn_idx(app)) return w.type_i64();
+    auto size = [&](const Def* type) { return dyn_idx(type) ? w.lit_i64() : rewrite(Idx::isa(type)); };
+    if (auto op = Axm::isa<idx>(app); op && dyn_idx(app->type()))
+        return w.app(w.app(rewrite(op->callee()->as<App>()->callee()), size(app->type())), rewrite(op->arg()));
 
     if (auto op = Axm::isa<conv>(app); op && op.id() == conv::u) {
         auto x = op->arg();
-        if (auto d = isa_odd_idx(app->type())) {
+        if (auto d = odd(app->type())) {
             if (auto src = Idx::isa_lit(x->type()); src && *src != 0 && *src <= *d) return narrow(w, *d, rewrite(x));
             return narrow(w, *d, mod_u(w, *d, zx(x)));
         }
     }
 
-    auto s = isa_odd_idx_op(app);
+    auto s = odd_op(app);
     if (!s) {
+        // An op that keeps values of `Idx s` in range works on the widened operands as they are.
+        if (auto c = app->callee()->isa<App>(); c && c->callee_type()->is_implicit()) {
+            auto n = Lit::isa(c->arg());
+            if ((n && c->arg()->type()->isa<Nat>() && odd(w.type_idx(*n)) && in_range(app))
+                || (dyn_ && has_dyn_size(c->arg()) && sized(app)))
+                return w.implicit_app(rewrite(c->callee()), rewrite(app->arg()));
+        }
+        if (auto op = Axm::isa<conv>(app); op && (dyn_idx(app->type()) || dyn_idx(op->arg()->type())))
+            return w.call(op.id(), size(app->type()), rewrite(op->arg()));
         // An op that keeps `Idx s` yields its value in range but still has to widen it like everything else.
         auto res = RWPhase::rewrite_imm_App(app);
         if (auto type = rewrite(app->type()); type != res->type() && !type->isa<Pi>()) return coerce(type, res);
@@ -101,11 +157,11 @@ const Def* LegalizeIdx::rewrite_imm_App(const App* app) {
         return narrow(w, *s, mod_u(w, *s, bits(w, rewrite(app->arg()))));
     } else if (auto op = Axm::isa<conv>(app)) {
         auto x = op->arg();
-        if (auto d = isa_odd_idx(app->type())) {
-            auto src = isa_odd_idx(x->type());
-            return mod_s(w, *d, src ? sx(*src, x) : w.call(conv::s, w.lit_nat_0(), rewrite(x)));
+        if (auto d = odd(app->type())) {
+            auto src = odd(x->type());
+            return mod_s(w, *d, src ? sx(*src, x) : w.call(conv::s, w.lit_i64(), rewrite(x)));
         }
-        return w.call(conv::s, rewrite(Idx::isa(app->type())), sx(*s, x));
+        return w.call(conv::s, size(app->type()), sx(*s, x));
     } else if (auto op = Axm::isa<icmp>(app)) {
         auto [a, b] = op->args<2>([&](const Def* x) { return sx(*s, x); });
         return w.call(op.id(), Defs{a, b});
@@ -128,7 +184,8 @@ const Def* LegalizeIdx::rewrite_imm_App(const App* app) {
 
 const Def* LegalizeIdx::index_type(const Def* type) {
     auto& w = new_world();
-    if (auto s = isa_odd_idx(type)) return w.type_idx(*s);
+    if (auto s = odd(type)) return w.type_idx(*s);
+    if (auto s = isa_dyn_idx(type)) return w.type_idx(rewrite(s));
     if (auto sigma = type->isa_imm<Sigma>())
         return w.sigma(DefVec(sigma->ops(), [this](const Def* op) { return index_type(op); }));
     if (auto arr = type->isa_imm<Arr>()) return w.arr(rewrite(arr->arity()), index_type(arr->body()));
@@ -146,7 +203,7 @@ const Def* LegalizeIdx::rewrite_imm_Insert(const Insert* insert) {
 }
 
 const Def* LegalizeIdx::coerce_leaf(const Def* type, const Def* val) {
-    if (auto size = Idx::isa(type); size && Idx::isa(val->type()) && (isa_odd_idx(type) || isa_odd_idx(val->type())))
+    if (auto size = Idx::isa(type); size && Idx::isa(val->type()) && (odd(type) || odd(val->type()) || dyn_idx(type)))
         return new_world().call(conv::u, size, val);
     return nullptr;
 }
