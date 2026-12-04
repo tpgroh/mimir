@@ -28,8 +28,14 @@ public:
         include(def);
     }
 
-    /// Is @p def an atom besides Var%s and their extractions?
-    bool is_atom(const Def* def) const { return is_atom_ && !def->is_closed() && is_atom_(def); }
+    /// Is @p def an atom according to @p pred? Var%s, their extractions and closed Def%s never are.
+    static bool is_atom(const IsAtom& pred, const Def* def) {
+        if (!pred || def->isa<Var>() || def->is_closed()) return false;
+        if (auto ext = def->isa<Extract>(); ext && getVarOfExt(ext)) return false;
+        return pred(def);
+    }
+
+    bool is_atom(const Def* def) const { return is_atom(is_atom_, def); }
 
     bool include(const EXAnalysis& other) {
         bool anychange = false;

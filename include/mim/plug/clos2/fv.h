@@ -32,7 +32,7 @@ public:
     }
 
 private:
-    bool is_atom(const Def* def) const { return is_atom_ && !def->is_closed() && is_atom_(def); }
+    bool is_atom(const Def* def) const { return EXAnalysis::is_atom(is_atom_, def); }
 
     // calculate free_vars of def
     // note that this function must not write to fvs_, as fvs of a def here might be only a partial free var set

@@ -15,7 +15,7 @@ namespace mim::plug::clos2 {
 
 /// Results of memory operations are captured as a whole, as recomputing them would repeat their effect.
 inline bool is_memop_res(const Def* def) {
-    if (auto ex = def->isa<Extract>()) return mem::has_mem_ty(ex->tuple()->type());
+    if (auto ex = def->isa<Extract>(); ex && !EXAnalysis::getVarOfExt(ex)) return mem::has_mem_ty(ex->tuple()->type());
     return false;
 }
 
