@@ -146,12 +146,21 @@ private:
     }
 
 
-    /// [l₀, …, lₖ₋₁, env, a₀, …, aᵣ₋₁] with the fvs and arg_t's own var abstracted.
+    /// Does a closure with argument type @p arg_t never return, i.e. lack a return continuation?
+    static bool is_noreturn(const Def* arg_t) {
+        auto r = arg_t->num_projs();
+        return !Pi::isa_cn(arg_t->proj(r, r - 1));
+    }
+
+    /// The return continuation `ll` expects of a function that never returns; callers pass ⊥.
+    const Def* noreturn_ret() { return new_world().cn(new_world().call<mem::M>(0)); }
+
+    /// [l₀, …, lₖ₋₁, env, a₀, …, aᵣ₋₁] with the fvs and arg_t's own var abstracted, plus noreturn_ret() if is_noreturn.
     Sigma* lifted_dom(const DefVec& fvs, const Def* arg_t) {
         auto& w  = new_world();
         auto k   = fvs.size();
         auto r   = arg_t->num_projs();
-        auto n   = k + 1 + r;
+        auto n   = k + 1 + r + (is_noreturn(arg_t) ? 1 : 0);
         auto dom = w.mut_sigma(w.type_pending(), n);
 
         push();
@@ -166,6 +175,7 @@ private:
             dom->set(k + 1 + j, rewrite(arg_t->proj(r, j)));
             if (auto v = arg_t->has_var()) map(v->proj(r, j), dom->var(n, k + 1 + j));
         }
+        if (is_noreturn(arg_t)) dom->set(n - 1, noreturn_ret());
         pop();
         return dom;
     }

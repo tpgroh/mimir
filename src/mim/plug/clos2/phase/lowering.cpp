@@ -11,7 +11,7 @@ const Def* Lowering::rewrite_procedure(Lam* old_proc) {
     auto fvs = sorted_fvs(old_arg->type());
     auto r = old_arg->num_projs();
     auto k = fvs.size();
-    auto n = k + r + 1; // lifted free vars, closure pointer, arguments
+    auto n = k + r + 1 + (is_noreturn(old_arg->type()) ? 1 : 0); // lifted free vars, closure pointer, arguments
     
     // create new procedure
     auto new_proc = w.mut_con(lifted_dom(fvs, old_arg->type()));
@@ -110,5 +110,6 @@ const Def* Lowering::rewrite_clos_call(const Def* old_c, const Def* old_a) {
     for (auto f : fvs) args.emplace_back(rewrite(f));
     args.emplace_back(env);
     for (size_t j = 0; j < r; ++j) args.emplace_back(rewrite(old_a->proj(r, j)));
+    if (is_noreturn(old_a->type())) args.emplace_back(w.bot(noreturn_ret()));
     return w.app(code, args);
 }

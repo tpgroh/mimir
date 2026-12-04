@@ -13,7 +13,8 @@ namespace mim::plug::ll {
 
 using namespace std::string_literals;
 
-namespace clos = mim::plug::clos;
+namespace clos  = mim::plug::clos;
+namespace clos2 = mim::plug::clos2;
 namespace core = mim::plug::core;
 namespace vecp = mim::plug::vec;
 
@@ -137,6 +138,9 @@ std::string Emitter::convert_impl(const Def* type, bool simd) {
     if (simd && !has_vec(type)) return types_[simd][type] = convert_impl(type, false);
 
     if (Axm::isa<mem::M>(type)) type->blame(MIM_LL_BE "cannot convert a `mem.M` type").bail();
+    // A `clos2.JmpBuf` only occurs behind a pointer; `mim_jmpbuf_size` provides its size.
+    if (auto flags = world().annexes().flags(type); flags && *flags == Annex::base<clos2::JmpBuf>())
+        return types_[simd][type] = "i8";
     std::ostringstream s;
     std::string name;
 
@@ -381,7 +385,7 @@ void Emitter::emit_epilogue_impl(Lam* lam) {
         }
         return bb.tail("br label {}", id(callee));
 
-    } else if (auto longjmp = Axm::isa<clos::longjmp>(app)) {
+    } else if (Axm::isa<clos::longjmp>(app) || Axm::isa<clos2::longjmp>(app)) {
         declare("void @longjmp(i8*, i32) noreturn");
 
         auto [mem, jbuf, tag] = app->args<3>();
@@ -961,19 +965,19 @@ std::optional<std::string> Emitter::emit_mem(BB& bb, const std::string& name, co
         auto t_val = convert(val->type(), false);
         std::print(bb.body().emplace_back(), "store {} {}, {} {}", t_val, v_val, t_ptr, v_ptr);
         return std::string();
-    } else if (auto q = Axm::isa<clos::alloc_jmpbuf>(def)) {
+    } else if (Axm::isa<clos::alloc_jmpbuf>(def) || Axm::isa<clos2::alloc_jmpbuf>(def)) {
         // The size of a `jmp_buf` is platform/libc-dependent, so it is computed by a C runtime
         // wrapper (`rt/mim_rt.c`) rather than hard-coded here; see issue #486.
         declare_rt("i64 @mim_jmpbuf_size()");
 
-        emit_unsafe(q->arg());
+        emit_unsafe(def->as<App>()->arg());
         auto size = name + ".size";
         bb.assign(size, "call i64 @mim_jmpbuf_size()");
         return bb.assign(name, "alloca i8, i64 {}", size);
-    } else if (auto setjmp = Axm::isa<clos::setjmp>(def)) {
+    } else if (Axm::isa<clos::setjmp>(def) || Axm::isa<clos2::setjmp>(def)) {
         declare("i32 @_setjmp(i8*) returns_twice");
 
-        auto [mem, jmpbuf] = setjmp->arg()->projs<2>();
+        auto [mem, jmpbuf] = def->as<App>()->arg()->projs<2>();
         emit_unsafe(mem);
         auto v_jb = emit(jmpbuf);
         return bb.assign(name, "call i32 @_setjmp(i8* {})", v_jb);
