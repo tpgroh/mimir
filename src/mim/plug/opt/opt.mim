@@ -66,6 +66,23 @@ extern lam _default_compile (): compile.Phase =
         compile.named "cps.conv",
         compile.named "affine.lower_for",
 
+        // clos2 conv
+        compile.cond "clos2" (
+            // TODO: these phases make some assumptions about the input.
+            // to make sure that most of them are fulfilled we should place
+            // monomorphization/etc. here
+            compile.phases ff (
+                compile.eta_conv,
+                compile.ret_wrap,   // after the last eta_conv, which would undo it
+                mem.add_mem,
+                compile.named "clos2.hoist_up",
+                compile.named "clos2.absclos_to_sjlj",
+                compile.named "clos2.absclos_elim",
+                // TODO: this is where FCC optimizations will go
+                compile.named "clos2.lowering",
+            ),
+        ),
+
         // clos conv
         let clos_opt_phases =
             compile.phases ff (
