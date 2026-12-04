@@ -64,14 +64,17 @@ private:
         // remove var if def has one and limit fvs to getCovering of it
         if (auto var = def->has_var()) {
             expand_bound_atoms(var, fvs, exs, active, tainted);
+            include_all(exs, fvs);
 
             // by including var to exs the minimization in the next step will reduce all extractions of var to just var.
             // this way we can just drop var without another search for extractions of it
             exs.include(var);
             fvs = exs.getCovering(fvs);
             fvs.erase(var);
-        } else
+        } else {
+            include_all(exs, fvs);
             fvs = exs.getCovering(fvs);
+        }
 
         // dequeue def from active
         active.erase(def);
@@ -82,6 +85,12 @@ private:
 
         // if the result was tainted we propagete that down the call stack
         return {fvs, tainted};
+    }
+
+    // a free var set can contain defs the traversal of exs never saw: from cached results or expanded atoms
+    static void include_all(EXAnalysis& exs, const DefSet& fvs) {
+        for (auto d : fvs)
+            exs.include(d);
     }
 
     // add the local extractions of d and the free vars of the mutables reachable from d
@@ -123,7 +132,6 @@ private:
             if (!expanded.insert(atom).second) continue;
 
             fvs.erase(atom);
-            exs.include_ops(atom);
 
             auto ops = DefSet{};
             for (auto dep : atom->deps())

@@ -159,13 +159,6 @@ public:
                 include(dep, done);
     }
 
-    /// include the deps of an atom, which is needed when the atom turns out to be bound
-    void include_ops(const Def* def) {
-        DefSet done{def};
-        for (auto dep : def->deps())
-            include(dep, done);
-    }
-
     /// get covered extraction from def
     template<bool fast = false>
     std::optional<const Def*> getCovering(const Def* def) const {

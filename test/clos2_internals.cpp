@@ -607,3 +607,31 @@ static void check_atom_cycle(bool inner_first) {
 
 TEST_CASE("clos2.internals_atom_cycle_fresh") { check_atom_cycle(false); }
 TEST_CASE("clos2.internals_atom_cycle_cached") { check_atom_cycle(true); }
+
+// a cached free var set of a nested mutable can contain extractions that only occur in the ops of an expanded atom
+// lam outer (m: M, q: Ptr0 I32) = ...
+// where lam check (m2: M) : I32 = (mem.load (m2, q))#1
+//       lam wrap (m3: M) : I32 = check m3
+TEST_CASE("clos2.internals_atom_cached_expansion") {
+    Driver driver;
+    auto& w = driver.world();
+    ast::load_plugins(w, {"core"s, "mem"s});
+
+    auto mem_t  = w.call<mem::M>(0);
+    auto outer  = w.mut_lam({mem_t, w.call<mem::Ptr0>(w.type_i32())}, mem_t);
+    auto [m, q] = outer->vars<2>();
+    auto check  = w.mut_lam(mem_t, w.type_i32());
+    check->set(false, w.call<mem::load>(Defs{check->var(), q})->proj(2, 1));
+    auto wrap = w.mut_lam(mem_t, w.type_i32());
+    wrap->set(false, w.app(check, wrap->var()));
+
+    clos2::FVAnalysis ana{is_memop_res};
+
+    auto fvs = ana.free_vars(check);
+    CHECK(fvs.size() == 1);
+    CHECK(fvs.contains(q));
+
+    fvs = ana.free_vars(wrap);
+    CHECK(fvs.size() == 1);
+    CHECK(fvs.contains(q));
+}
