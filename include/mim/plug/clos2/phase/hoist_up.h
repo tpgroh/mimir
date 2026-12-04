@@ -119,13 +119,10 @@ private:
 
 private:
     struct Stub {
-        struct Expanded{
-            const Var* var;
-            size_t first, n;
-        };
         const Lam* lam;
         const DefVec fvs;
-        const fe::Vector<Expanded> expanded;
+        const DefVec mems;                  ///< captured memories, replaced by the procedure's own one
+        const fe::Vector<const Var*> unpeeled; ///< captured vars that are passed as their components
     };
     std::queue<Stub> worklist_ = {};
     DefMap<Lam*> outerlams_    = {};

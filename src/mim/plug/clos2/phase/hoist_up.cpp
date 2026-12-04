@@ -46,23 +46,31 @@ const Def* HoistUp::hoistUp(const Lam* lam) {
     // this ensures that we rewrite/set ops in the correct order in the procedure type (for dependent types) TODO: this is a bad idea, it should not depend on the gid's
     std::ranges::sort(fvs, GIDLt<const Def*>());
 
-    auto expansions = fe::Vector<Stub::Expanded>{};
-    { // unpeel variables if it has a return continuation.
+    auto unpeeled = fe::Vector<const Var*>{};
+    auto mems     = DefVec{};
+    { // unpeel vars with a return continuation or a memory, and drop captured memories.
     auto expanded_fvs = DefVec{};
-    for (auto f : fvs) {
-        if (auto v = f->isa<Var>(); v && Lam::isa_mut_returning(v->binder()) && v->num_projs() > 1) {
-            auto n = v->num_projs();
-            expansions.emplace_back(v, expanded_fvs.size(), n);
-            for (size_t i = 0; i < n; i++)
-                expanded_fvs.emplace_back(v->proj(n, i));
-        } else
+    auto add          = [&](const Def* f) {
+        if (Axm::isa<mem::M>(f->type()))
+            mems.emplace_back(f);
+        else
             expanded_fvs.emplace_back(f);
+    };
+    for (auto f : fvs) {
+        if (auto v = f->isa<Var>();
+            v && v->num_projs() > 1 && (Lam::isa_mut_returning(v->binder()) || mem::has_mem_ty(v->type()))) {
+            auto n = v->num_projs();
+            unpeeled.emplace_back(v);
+            for (size_t i = 0; i < n; i++)
+                add(v->proj(n, i));
+        } else
+            add(f);
     }
     fvs = std::move(expanded_fvs);
     }
 
     for (auto f : fvs)
-        if (mem::has_mem_ty(f->type())) lam->blame("{} captures the memory {} of its creator", lam, f).bail();
+        if (mem::has_mem_ty(f->type())) lam->blame("`{}` captures the memory `{}` of its creator", lam, f).bail();
 
     auto environment = DefVec{fvs.size(), [&](auto i) { return rewrite(fvs[i]); }};
 
@@ -148,7 +156,7 @@ const Def* HoistUp::hoistUp(const Lam* lam) {
     // we perform the rewrite of the body after the map/lookup scope of the free vars was destroyed.
     // the rewrite is being done in finalize. thus we have to add {lam, fvs} to the worklist.
     // the actual new lam can be obtained there by the outerlams_ map.
-    worklist_.emplace(lam, fvs, std::move(expansions));
+    worklist_.emplace(lam, fvs, std::move(mems), std::move(unpeeled));
     outerlams_[lam] = outer_lam;
 
     log().d("hoistup {} ~> {}:{} with free vars {}", lam, outer_lam, outer_lam->type(), outer_lam->free_vars());
@@ -168,7 +176,6 @@ void HoistUp::finalize() {
         auto& w = new_world();
         const auto& lam = stub.lam;
         const auto& fvs = stub.fvs;
-        const auto& exps = stub.expanded;
 
         const auto outer_lam = outerlams_.at(lam);
         const auto inner_lam = outer_lam->body()->as_mut<Lam>();
@@ -184,35 +191,31 @@ void HoistUp::finalize() {
 
         auto env = outer_lam->var();
         env->set("env");
+        assert((fvs.size() == 1 || env->num_projs() == fvs.size()) && "env and fvs should agree on their arity");
 
-        if (fvs.size() == 1) {
-            assert(exps.size() == 0);
-            env->set(fvs[0]->sym());
-            map(fvs[0], env);
-            log().d("mapping {} to {}", fvs[0], env);
-        } else {
-            assert(env->num_projs() == fvs.size() && "env and fvs should agree on their arity");
-            auto it = exps.begin();
-            for (size_t i = 0; i < fvs.size(); i++) {
-                if (it != exps.end() && it->first == i) {
-                    auto f = it->var;
-                    auto e = w.tuple(DefVec{it->n, [&](auto j){
-                        auto e = env->proj(fvs.size(), i + j);
-                        e->set(fvs[i+j]->sym());
-                        return e;
-                    }});
-                    map(f, e);
-                    log().d("mapping {} to {}", f, e);
-                    i += it->n -1;
-                    ++it;
-                    continue;
-                }
-                auto f = fvs[i];
-                auto e = env->proj(fvs.size(), i);
-                e->set(f->sym());
-                map(f, e);
-                log().d("mapping {} to {}", f, e);
+        for (size_t i = 0; i < fvs.size(); i++) {
+            auto f = fvs[i];
+            auto e = fvs.size() == 1 ? env : env->proj(fvs.size(), i);
+            e->set(f->sym());
+            map(f, e);
+            log().d("mapping {} to {}", f, e);
+        }
+
+        if (!stub.mems.empty()) {
+            auto m = mem::mem_var(inner_lam);
+            if (!m) lam->blame("{} captures a memory but has none of its own", lam).bail();
+            for (auto f : stub.mems) {
+                map(f, m);
+                log().d("mapping captured memory {} to {}", f, m);
             }
+        }
+
+        // every component of an unpeeled var is mapped by now
+        for (auto v : stub.unpeeled) {
+            auto n = v->num_projs();
+            auto e = w.tuple(DefVec{n, [&](size_t j) { return rewrite(v->proj(n, j)); }});
+            map(v, e);
+            log().d("mapping {} to {}", v, e);
         }
 
         if (auto v = lam->has_var()) {
