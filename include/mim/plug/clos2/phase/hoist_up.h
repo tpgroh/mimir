@@ -6,10 +6,18 @@
 #include "mim/lam.h"
 #include "mim/phase.h"
 
+#include <mim/plug/mem/mem.h>
+
 #include "mim/plug/clos2/autogen.h"
 #include "mim/plug/clos2/fv.h"
 
 namespace mim::plug::clos2 {
+
+/// Results of memory operations are captured as a whole, as recomputing them would repeat their effect.
+inline bool is_memop_res(const Def* def) {
+    if (auto ex = def->isa<Extract>()) return mem::has_mem_ty(ex->tuple()->type());
+    return false;
+}
 
 class HoistUp : public RWPhase {
 public:
@@ -121,7 +129,7 @@ private:
     };
     std::queue<Stub> worklist_ = {};
     DefMap<Lam*> outerlams_    = {};
-    FVAnalysis fvana_          = {};
+    FVAnalysis fvana_          = {is_memop_res};
     DefMap<Pos> pos_           = {};
     DefSet analyzed_           = {};
 };

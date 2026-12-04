@@ -22,8 +22,9 @@ static DefVec annotate_environment (const DefVec& fvs, DefVec environment) {
     for (size_t i = 0; i < fvs.size(); i++) {
         auto f = fvs[i];
         auto nf = environment[i];
+        if (is_memop_res(f)) continue; // a memop result is never a return continuation
         auto v = f->isa<Extract>() ? EXAnalysis::getVarOfExt(f->isa<Extract>()) : f->as<Var>();
-        assert(v && "The used free var analysis should only collect vars and extracts of vars");
+        assert(v && "The used free var analysis should only collect vars, extracts of vars and memop results");
         auto n = v->num_projs();
 
         // detect return continuations and annotate them as captured return continuation.
@@ -59,6 +60,9 @@ const Def* HoistUp::hoistUp(const Lam* lam) {
     }
     fvs = std::move(expanded_fvs);
     }
+
+    for (auto f : fvs)
+        if (mem::has_mem_ty(f->type())) lam->blame("{} captures the memory {} of its creator", lam, f).bail();
 
     auto environment = DefVec{fvs.size(), [&](auto i) { return rewrite(fvs[i]); }};
 
