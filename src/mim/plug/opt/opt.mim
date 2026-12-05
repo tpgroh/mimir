@@ -77,7 +77,7 @@ extern lam _default_compile (): compile.Phase =
                 // eta_conv establishes this for lams and ret_wrap for return continuations.
                 compile.eta_conv,
                 compile.ret_wrap,   // after the last eta_conv, which would undo it
-                mem.add_mem,        // clos2.absclos_to_sjlj needs a mem.M in every continuation
+                mem.add_mem,        // clos2 needs a mem.M in every continuation
                 compile.named "clos2.hoist_up",
                 compile.named "clos2.absclos_to_sjlj",
                 compile.named "clos2.absclos_elim",
