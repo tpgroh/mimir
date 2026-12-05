@@ -1,0 +1,29 @@
+// RUN: %mim -p opt %s -p ll -X ll:o=%t.ll -o - | %FileCheck %s
+// RUN: clang %t.ll %S/env_telescope.c -o %t -Wno-override-module
+// RUN: %t ; test $? -eq 102
+// RUN: %t a b ; test $? -eq 106
+
+// The environment is a telescope: `arr` and `i` have types that mention `n`, which the body never uses as a value.
+// `main` is in C because a call of the dependent `run` from Mim makes `mem.add_mem` fail (see sjlj/dependent_payload.mim).
+// FINDING: `clos2.lowering` allocates the environment `[n: Nat, arr: mem.Ptr0 «n; I32», i: Idx n]` with its dependent type.
+// The size of `Idx n` depends on the runtime `n`, so `core.trait.size` stays unevaluated and `ll` fails with "unhandled def of type `Nat`".
+
+plugin core;
+plugin mem;
+plugin clos2;
+
+use core.ops.u.w;
+
+let F = Cn [mem.M 0, I32, Cn [mem.M 0, I32]];
+
+extern con apply (m: mem.M 0, f: F, x: I32, return: Cn [mem.M 0, I32]) = f (m, x, return);
+
+extern con run (m: mem.M 0, n: Nat, arr: mem.Ptr0 «n; I32», i: Idx n, return: Cn [mem.M 0, I32]) =
+    con get (m: mem.M 0, x: I32, k: Cn [mem.M 0, I32]) =
+        let (m, v) = mem.load (m, mem.lea (arr, i));
+        k (m, v + x);
+    apply (m, get, 100I32, return);
+
+// CHECK-NOT: clos2.{{anno|Env|unsafe_cast}}
+// CHECK-DAG: con {{.*}} ({{[^:]*}}: core.Ptr (I8, 0), {{[^:]*}}: core.M 0, x{{[_0-9]*}}:
+// CHECK-NOT: clos2.{{anno|Env|unsafe_cast}}
