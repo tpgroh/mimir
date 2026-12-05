@@ -114,7 +114,7 @@ optimize → … → cps.conv → affine.lower_for
 ## Known limitations
 
 - No escape check for captured return continuations.
-- `hoist_up` counts a lam that only occurs in a branch tuple `(a, b)#c m` as first class, so every branch target becomes a closure (`lit/clos2/new3/env/loop_iterations.mim`).
+- `hoist_up` counts a lam that only occurs in a branch tuple `(a, b)#c m` or as an operand of `core.select` as first class, so every branch target becomes a closure (`lit/clos2/new3/env/loop_iterations.mim`).
 - Every iteration of a loop through closures is a nested `call`, so the stack grows linearly.
 - Environments and payload slots are leaked; `jmp_buf` `alloca`s have alignment 1.
 - GID order of lifted free vars only agrees between procedure and closure type for at most one lifted var.
