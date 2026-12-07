@@ -155,7 +155,7 @@ private:
         }
 
         auto new_arg = rewrite(app->arg());
-        auto new_callee = rewrite(app->callee());
+        auto new_callee = rewrite_callee(app->callee());
 
         // if the callee is not a Pi then it is a closure
         if (Closure::isa_closure_type(new_callee->type()))
@@ -166,6 +166,29 @@ private:
         log().d("new_arg {}:{}", new_arg, new_arg->type());
 
         return new_world().app(new_callee, new_arg);
+    }
+
+    // The targets of a branch `(a, b)#i x` stay basic blocks: every closure among them is wrapped in a block that applies it.
+    // The tuple is rebuilt here, as rewrite() may share it with a first-class use whose closures must stay.
+    const Def* rewrite_callee(const Def* callee) {
+        auto extract = callee->isa<Extract>();
+        auto tuple   = extract ? extract->tuple()->isa<Tuple>() : nullptr;
+        if (!tuple) return rewrite(callee);
+
+        auto& w      = new_world();
+        auto targets = DefVec{tuple->num_ops(), [&](size_t i) { return rewrite_target(tuple->op(i)); }};
+        return w.extract(w.tuple(targets), rewrite(extract->index()));
+    }
+
+    const Def* rewrite_target(const Def* target) {
+        auto new_target = rewrite_callee(target);
+        auto clos_t     = Closure::isa_closure_type(new_target->type());
+        if (!clos_t) return new_target;
+
+        auto block = new_world().mut_con(Pi::isa_cn(clos_t->op(0))->dom(2, 1));
+        block->set(target->dbg_key());
+        block->debug_prefix("eta_");
+        return block->set(false, Closure::closure_apply(new_target, block->var()));
     }
 
     // We transform every pi to a closure type over the same things with some exeptions.
