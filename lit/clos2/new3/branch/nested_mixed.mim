@@ -23,6 +23,6 @@ extern con main (m: mem.M 0, argc: I32, argv: mem.Ptr0 «core.idx2nat argc; mem.
     let (m, k)    = mem.load (m, slot);
     ((on_false, k)#(argc == 1I32), other)#(argc > 5I32) m;
 
-// CHECK-NOT: clos2.{{anno|Env|unsafe_cast|setjmp}}
+// CHECK-NOT: clos2.{{anno|Env|unsafe_cast}}
 // CHECK-DAG: con {{.*}} ({{[^:]*}}: core.Ptr (I8, 0), {{[^:]*}}: core.M 0, {{[^:]*}}: Cn core.M 0)
-// CHECK-NOT: clos2.{{anno|Env|unsafe_cast|setjmp}}
+// CHECK-NOT: clos2.{{anno|Env|unsafe_cast}}

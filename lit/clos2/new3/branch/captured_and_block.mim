@@ -1,9 +1,10 @@
 // RUN: %mim -p opt %s -p ll -X ll:o=%t.ll -o - | %FileCheck %s
 // RUN: clang %t.ll -o %t -Wno-override-module
-// RUN: %t ; test $? -eq 4
+// RUN: %t ; test $? -eq 6
 // RUN: %t a b ; test $? -eq 104
 
 // Inside a first-class closure, a branch mixes a local block with a captured closure value, which the procedure reads from its environment.
+// `f` also captures `x`, so that its environment is not a single closure, which env/captured_closure.mim covers.
 // FINDING: `hoist_up` keeps the local block a basic block but does not wrap the closure value next to it, so the branch tuple mixes `Cn [mem.M 0]` with a closure type.
 // `clos2.absclos_elim` fails with "callee is not of function type".
 
@@ -24,7 +25,7 @@ extern con main (m: mem.M 0, argc: I32, argv: mem.Ptr0 «core.idx2nat argc; mem.
     let m         = mem.store (m, slot, on_true);
     let (m, k)    = mem.load (m, slot);
     con f (m: mem.M 0, y: I32, r: Cn [mem.M 0, I32]) =
-        con local (m: mem.M 0) = r (m, y * 2I32);
+        con local (m: mem.M 0) = r (m, y * 2I32 + x);
         (local, k)#(y > 2I32) m;
     apply (m, f, x, return);
 

@@ -28,5 +28,5 @@ extern con main (m: mem.M 0, argc: I32, argv: mem.Ptr0 «core.idx2nat argc; mem.
     make_down (m, argc, cn (m: mem.M 0, f: F) = apply (m, f, 10I32, return));
 
 // CHECK-NOT: clos2.{{anno|Env|unsafe_cast}}
-// CHECK-DAG: con {{.*}} ({{[^:]*}}: core.Ptr (I8, 0), {{[^:]*}}: core.M 0, x{{[_0-9]*}}: I32,
+// CHECK-DAG: con {{.*}} ({{[^:]*}}: core.Ptr (I8, 0), {{[^:]*}}: core.M 0, {{[^:]*}}: I32, k{{[_0-9]*}}: Cn [core.M 0, I32])
 // CHECK-NOT: clos2.{{anno|Env|unsafe_cast}}
