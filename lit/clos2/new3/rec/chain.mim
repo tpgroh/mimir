@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 26
 
 // A recursive function wraps a closure once per level, so the final closure is a chain whose length is only known at runtime.
-// FINDING: every branch target here becomes a closure, as explained in env/loop_iterations.mim.
-// `ll` fails with "`eta_` jumps to `_N`, which is not a basic block of `eta_`".
 
 plugin core;
 plugin mem;

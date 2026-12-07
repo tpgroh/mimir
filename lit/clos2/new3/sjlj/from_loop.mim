@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 99
 
 // A search loop leaves through a closure that escapes to `main` as soon as it finds the key.
-// FINDING: `hoist_up` treats the branch targets of both loops as first class, so they become closures, some of which capture `return`.
-// `ll` then fails with "`slot` jumps to `_N`, which is not a basic block of `find`".
 
 plugin core;
 plugin mem;

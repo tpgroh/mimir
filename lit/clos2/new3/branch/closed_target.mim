@@ -1,8 +1,7 @@
 // RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // A branch target without any free variable: it only calls the C function `exit`.
-// FINDING: `clos2.lowering` crashes on the bodyless extern `exit`, because `Lowering::rewrite_mut_Lam` rewrites its missing body.
-// Without clos2, `ll` rejects `fail` with "top-level function is not a continuation with a return continuation": a block without free variables is not nested in `main`.
+// The test stops before `ll`, which cannot jump to a block without free variables, as such a block is not nested in its function.
 
 plugin core;
 plugin mem;

@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 3
 
 // A function's own return continuation `Cn [mem.M 0]` is used directly as a branch target next to a local block.
-// FINDING: the branch targets become closures as explained in env/loop_iterations.mim; `return` is first wrapped by `compile.ret_wrap`.
-// `ll` fails with "`eta_` jumps to `_N`, which is not a basic block of `eta_`".
 
 plugin core;
 plugin mem;

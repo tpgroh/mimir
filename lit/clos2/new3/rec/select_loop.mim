@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 15
 
 // A loop built with `core.select` over two nullary `where`-bound blocks, which capture the loop state, its memory and `return`.
-// FINDING: `hoist_up` also treats the blocks passed to `core.select` as first class, so they become closures like the branch targets in env/loop_iterations.mim.
-// `ll` fails with "`eta_` jumps to `_N`, which is not a basic block of `eta_`".
 
 plugin core;
 plugin mem;

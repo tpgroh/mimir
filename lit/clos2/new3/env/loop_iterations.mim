@@ -4,10 +4,6 @@
 // RUN: %t a b ; test $? -eq 72
 
 // Closures created in a loop each capture their own iteration value, even when all of them are called after the loop.
-// FINDING: `hoist_up` classifies `done`, `step` and `store` as first class because they only occur in a branch tuple `(done, step)#c m`.
-// Branch targets therefore become heap-allocated closures, and `done`, which captures `return`, gives `main` a setjmp.
-// The `optimize` run after type legalization drops the unused dummy `Cn [mem.M 0]` of these noreturn procedures.
-// `ll` then fails with "`slot` jumps to `_N`, which is not a basic block of `main`".
 
 plugin core;
 plugin mem;

@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 8
 
 // A branch mixes a local block with a block loaded from memory, which is a closure value; both need the same type.
-// FINDING: `hoist_up` keeps the local block a basic block but does not wrap the closure value next to it, so the branch tuple mixes `Cn [mem.M 0]` with a closure type.
-// `clos2.absclos_elim` fails with "callee is not of function type".
 
 plugin core;
 plugin mem;

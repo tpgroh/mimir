@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 110
 
 // A loop carries a closure from one iteration to the next and wraps it each time.
-// FINDING: every branch target here becomes a closure, as explained in env/loop_iterations.mim.
-// `ll` fails with "`eta_` jumps to `_N`, which is not a basic block of `eta_`".
 
 plugin core;
 plugin mem;

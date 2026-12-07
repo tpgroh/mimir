@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 16
 
 // A closure is called once per iteration of a loop inside a higher-order function.
-// FINDING: `hoist_up` treats the branch targets `done` and `body` as first class, so they become closures, and `done` captures `return` (setjmp in `iterate`).
-// The `optimize` run after type legalization drops their unused dummy `Cn [mem.M 0]`, and `ll` fails with "`eta_` jumps to `_N`, which is not a basic block of `eta_`".
 
 plugin core;
 plugin mem;

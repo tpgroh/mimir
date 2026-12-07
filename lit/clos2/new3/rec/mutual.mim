@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 91
 
 // Two mutually recursive closures escape together in a tuple; each one has to reach the other through its environment.
-// FINDING: every branch target here becomes a closure, as explained in env/loop_iterations.mim.
-// `ll` fails with "`eta_` jumps to `_N`, which is not a basic block of `eta_`".
 
 plugin core;
 plugin mem;

@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 31
 
 // Two mutually recursive functions that are only called, never first class, whose blocks capture `off` and `return`; the free-variable analysis has to break the cycle.
-// FINDING: every branch target here becomes a closure, as explained in env/loop_iterations.mim.
-// `ll` fails with "`eta_` jumps to `_N`, which is not a basic block of `eta_`".
 
 plugin core;
 plugin mem;

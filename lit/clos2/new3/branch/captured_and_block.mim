@@ -5,8 +5,6 @@
 
 // Inside a first-class closure, a branch mixes a local block with a captured closure value, which the procedure reads from its environment.
 // `f` also captures `x`, so that its environment is not a single closure, which env/captured_closure.mim covers.
-// FINDING: `hoist_up` keeps the local block a basic block but does not wrap the closure value next to it, so the branch tuple mixes `Cn [mem.M 0]` with a closure type.
-// `clos2.absclos_elim` fails with "callee is not of function type".
 
 plugin core;
 plugin mem;

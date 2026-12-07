@@ -4,9 +4,7 @@
 // RUN: %t a b ; test $? -eq 21
 
 // Two closures of the same type, one with and one without an environment, are selected at runtime and called.
-// FINDING: before clos2, `(g, f)#c (m, x, return)` is rewritten into a branch between two blocks that call `g` and `f`.
-// `hoist_up` treats these branch targets as first class, so each becomes a heap closure capturing `x`, a closure and `return` (setjmp in `pick`).
-// `ll` then fails with "`eta_` jumps to `_N`, which is not a basic block of `eta_`".
+// The optimizer rewrites `(g, f)#c (m, x, return)` into a branch between two blocks that call `g` and `f`, which is what clos2 sees.
 
 plugin core;
 plugin mem;

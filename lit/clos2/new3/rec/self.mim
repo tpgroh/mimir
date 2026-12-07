@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 101
 
 // An escaping self-recursive closure: `down` captures `step` and calls itself until its argument is used up.
-// FINDING: every branch target here becomes a closure, as explained in env/loop_iterations.mim.
-// `ll` fails with "`eta_` jumps to `_N`, which is not a basic block of `eta_`".
 
 plugin core;
 plugin mem;
