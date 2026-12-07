@@ -126,7 +126,7 @@ optimize → … → cps.conv → affine.lower_for
 ## Tests
 
 - lit: `lit/clos2/`; every test runs the default pipeline (`// RUN: %mim -p opt %s …`) and loads the plugin with `plugin clos2;`.
-  `new3/` is the complete suite that will replace `new/` and `new2/`, grouped by topic (`env/`, `call/`, `sjlj/`, `rec/`, `mem/`, `dep/`, `extern/`, `restrict/`, `shape/`).
+  `new3/` is the complete suite that will replace `new/` and `new2/`, grouped by topic (`env/`, `call/`, `branch/`, `sjlj/`, `rec/`, `mem/`, `dep/`, `extern/`, `restrict/`, `shape/`).
   Run it with `scripts/lit.sh clos2/new3/` or one test with `cd lit && ../scripts/probe.sh clos2/new3/<dir>/<test>.mim`.
 - Tests in `new3/` may fail while clos2 has bugs; a `// FINDING:` comment below the description says what goes wrong, and says so when the culprit is another phase.
   Remove the comment together with the bug.
