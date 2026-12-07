@@ -102,6 +102,7 @@ import mem;
 ///
 /// `clos2.hoist_up` (mim::plug::clos2::HoistUp) closes every lam that is used as a first-class value and hoists it to the top level.
 /// Lams that are only called, and return continuations, stay where they are.
+/// A branch `(a, b)#i x` counts as a call of each of its targets, so a block that is only reached through branches stays where it is, too.
 ///
 /// ```text
 /// con f (x: A) = e                                  // free variables y₀: B₀, …, yₙ: Bₙ
@@ -205,9 +206,11 @@ axm absclos_to_sjlj: compile.Phase;
 /// procedure      f'                        ⇝  f'': Cn (rec δ. [[Cn δ, E], A'])      // E: the concrete environment type
 /// creation       anno.absclos (f' env)     ⇝  (unsafe_cast f'', unsafe_cast env)
 /// application    c a                       ⇝  c#0 (c, a)
+/// branch         (…, c, …)#i a             ⇝  (…, λx. c#0 (c, x), …)#i a
 /// ```
 ///
 /// `A'` is `A` with every `Cn` converted to a closure type, except for the return continuation in the last position, which stays a raw `Cn`.
+/// A branch only jumps to blocks: every target that is a closure is replaced by a fresh block that applies it.
 /// The code of a closure takes the closure itself as its first argument, and an application always passes the closure it was projected from.
 /// A recursive call inside a procedure reuses the closure the procedure was called with instead of building a new one.
 ///

@@ -62,6 +62,7 @@ optimize → … → cps.conv → affine.lower_for
 
 - A lam's uses are classified as `Known` (callee), `Ret` (return position) or `Fst` (first class); only `Fst` lams are hoisted.
   `Known` lams are copied into each procedure that calls them (lambda lifting is open).
+- A branch `(a, b)#i x` is transparent: its targets count as callees, also in nested branches, so a block that is only reached through branches stays a basic block.
 - A hoisted lam `f` becomes `clos2.anno.absclos (f' env)`, where `f' = λ env. λ x. body` is closed and top level (Bowman & Ahmed's abstract closure conversion).
 - Externals are never hoisted.
 - One procedure per lam, reused at every creation site (`outerlams_`).
@@ -90,6 +91,8 @@ optimize → … → cps.conv → affine.lower_for
 - Closure type: `rec α. [Cn [α, A'], clos2.Env]`.
 - Procedure: `Cn (rec δ. [[Cn δ, E], A'])` with the concrete environment type `E`.
 - Creation: `(unsafe_cast f'', unsafe_cast env)`; application `c a` ⇝ `c#0 (c, a)`.
+- A branch only jumps to blocks: every closure among its targets, also in nested branches, is replaced by a fresh block `λx. c#0 (c, x)`.
+  A callee `bs#i` over a variable has no tuple to wrap and is applied as a closure.
 - `A'` converts every `Cn` to a closure type except the trailing return continuation, which stays a raw `Cn`.
   Every place that converts a lam's domain must use `conv_dom` so this rule is applied identically (procedure, lam type, `Pi` rewrites).
 - `closure_pack` and `closure_apply` check that procedure, closure type and argument agree (`Check::alpha<Check::T>`, `Check::coerce`) instead of trusting the casts.
@@ -114,7 +117,6 @@ optimize → … → cps.conv → affine.lower_for
 ## Known limitations
 
 - No escape check for captured return continuations.
-- `hoist_up` counts a lam that only occurs in a branch tuple `(a, b)#c m` or as an operand of `core.select` as first class, so every branch target becomes a closure (`lit/clos2/new3/env/loop_iterations.mim`).
 - Every iteration of a loop through closures is a nested `call`, so the stack grows linearly.
 - Environments and payload slots are leaked; `jmp_buf` `alloca`s have alignment 1.
 - GID order of lifted free vars only agrees between procedure and closure type for at most one lifted var.
