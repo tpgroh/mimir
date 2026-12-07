@@ -57,7 +57,7 @@ private:
 
         if (auto app = def->isa<App>()) {
             analyze_visit(app->type(), Fst);
-            analyze_visit(app->callee(), Known);
+            analyze_callee(app->callee());
             auto n = app->num_args();
             auto returning = Pi::isa_returning(app->callee_type());
             for (size_t i = 0; i < n; i++) {
@@ -65,6 +65,21 @@ private:
             }
         } else
             for (auto d : def->deps()) analyze_visit(d, Fst);
+    }
+
+    // The elements of a branch `(a, b)#i x` are callees, too.
+    // Tuple and extract stay out of analyzed_, as hash-consing may share them with a first-class use.
+    void analyze_callee(const Def* callee) {
+        if (auto extract = callee->isa<Extract>()) {
+            analyze_visit(extract->index(), Fst);
+            return analyze_callee(extract->tuple());
+        }
+        if (auto tuple = callee->isa<Tuple>()) {
+            analyze_visit(tuple->type(), Fst);
+            for (auto op : tuple->ops()) analyze_callee(op);
+            return;
+        }
+        analyze_visit(callee, Known);
     }
 
     bool analyze() final {
