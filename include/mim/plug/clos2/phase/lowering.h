@@ -42,6 +42,7 @@ private:
 
         auto new_lam = new_world().mut_lam(rewrite(old_lam->type())->as<Pi>());
         map(old_lam, new_lam);
+        if (!old_lam->is_set()) return new_lam;
 
         // a closure creation depends on the new lam's memory, so binding its var keeps it from leaking into other lams
         push();

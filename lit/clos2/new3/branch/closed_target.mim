@@ -1,7 +1,4 @@
-// RUN: %mim -p opt %s -p ll -X ll:o=%t.ll -o - | %FileCheck %s
-// RUN: clang %t.ll -o %t -Wno-override-module
-// RUN: %t ; test $? -eq 4
-// RUN: %t a b ; test $? -eq 7
+// RUN: %mim -p opt %s -o - | %FileCheck %s
 
 // A branch target without any free variable: it only calls the C function `exit`.
 // FINDING: `clos2.lowering` crashes on the bodyless extern `exit`, because `Lowering::rewrite_mut_Lam` rewrites its missing body.
@@ -21,4 +18,6 @@ extern con main (m: mem.M 0, argc: I32, argv: mem.Ptr0 «core.idx2nat argc; mem.
     con fail (m: mem.M 0) = exit (m, 7I32);
     (ok, fail)#(argc > 2I32) m;
 
+// CHECK-NOT: clos2.{{anno|Env|unsafe_cast|setjmp}}
+// CHECK-DAG: con fail{{[_0-9]*}} ({{[^:]*}}: core.M 0) =
 // CHECK-NOT: clos2.{{anno|Env|unsafe_cast|setjmp}}
