@@ -231,8 +231,8 @@ public:
     }
 
     /// get the index if const otherwise nullopt
-    static std::optional<nat_t> getExtIdx(const Extract* ext) {
-        auto a = Lit::isa(ext->index());
+    static std::optional<size_t> getExtIdx(const Extract* ext) {
+        auto a = Lit::isa<size_t>(ext->index());
         auto i = ext->tuple()->num_tprojs();
 
         if (a && i > 1) {
@@ -251,7 +251,7 @@ public:
     }
 
     /// get the extraction of tuple for given Bitset and idx
-    std::optional<const Def*> getExt(const Def* tuple, const fe::Bitset& idx_map, std::optional<nat_t> idx) const {
+    std::optional<const Def*> getExt(const Def* tuple, const fe::Bitset& idx_map, std::optional<size_t> idx) const {
         // note: when use as intendet then the returned Extract is hash consed, because it already exists in the tuple->world()
         if (idx && idx_map[*idx]) return tuple->world().extract(tuple, *idx);
         return {};
