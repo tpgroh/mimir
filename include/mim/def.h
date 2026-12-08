@@ -235,16 +235,15 @@ public:
 /// @note Def::dot and World::dot honor DotConfig::max.
 /// Nest::dot only honors DotConfig::dark.
 struct DotConfig {
-    int max             = std::numeric_limits<int>::max(); ///< Maximum recursion depth.
-    bool follow_types   = false;                           ///< Follow Def::type() dependencies.
-    bool inline_consts  = false; ///< Wire up literals, axioms, etc. with normal edges instead of detaching them.
-    bool default_filter = false; ///< Show Lam::filter() even if it has its default value.
-    bool show_hidden    = false; ///< Render otherwise-transparent detached edges (Var→binder back-edges,
-                                 ///< shared literals/axioms, type edges) with a visible color.
-    bool dark        = false;    ///< Drop the white background and lighten the edges for a dark backdrop.
-    bool no_tooltip  = false;    ///< Omit the per-node tooltip; it is by far the bulkiest part of the output.
-    bool lean_labels = false;    ///< Label a node `<node_name> <unique_name>` instead of the HTML table.
-                                 ///< This drops the per-op ports, so its edges dock at the node itself.
+    int max           = std::numeric_limits<int>::max(); ///< Maximum recursion depth.
+    bool follow_types = false;                           ///< Follow Def::type() dependencies.
+    bool show_hidden  = false; ///< Render otherwise-transparent detached edges (Var→binder back-edges,
+                               ///< type edges, and with lean_labels shared leaves) with a visible color.
+    bool dark        = false;  ///< Drop the white background and lighten the edges for a dark backdrop.
+    bool no_tooltip  = false;  ///< Omit the per-node tooltip; it is by far the bulkiest part of the output.
+    bool lean_labels = false;  ///< Label a node `<node_name> <unique_name>` instead of the HTML table.
+                               ///< This drops the per-op cells, so its edges dock at the node and leaves become nodes.
+    bool no_nest = false;      ///< Don't group the nodes into nested clusters by their Nest::Place::Early placement.
 };
 
 /// Base class for all Def%s.

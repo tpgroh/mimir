@@ -18,6 +18,7 @@ A build of the current `master` is live at <https://mimir.github.io/playground/>
 | `code.js`            | `docs/code.js`, staged; the lexer machinery the page and the docs share.                          |
 | `mim-code.js`        | `docs/mim.js`, staged; the Mim lexer, renamed out of Emscripten's `mim.js` way.                   |
 | `llvm-code.js`       | `docs/llvm.js`, staged; the LLVM lexer of the **LLVM** tab.                                       |
+| `asm-code.js`        | The GNU assembly lexer of the **x86** and **ARM** tabs.                                            |
 | `share-link.js`      | `docs/share-link.js`, staged; compresses a program into a `#z=` fragment and back.                |
 | `darkmode-toggle.js` | `doxygen-awesome-darkmode-toggle.js`, staged; the very toggle these docs use.                     |
 | `examples/*.mim`     | `lit/docs/*.mim`, staged; the examples are the ones the lit suite covers.                         |
@@ -39,6 +40,7 @@ source ~/emsdk/emsdk_env.sh
 ### A native `mim` first
 
 A cross build cannot run the `mim` it just built, but bootstrapping a plugin needs one, so `MIM_NATIVE_MIM` points at a native binary — the `wasm` preset uses an ordinary `build/bin/mim`.
+The native backends also take their rule tables from it, so its `x86_isel` and `arm_isel` plugins must be built; a full build does that.
 Bring it up to date first:
 
 ```sh
@@ -79,6 +81,8 @@ If a freshly built compiler seems to behave like the old one, reload while bypas
 
 The editor compiles on every keystroke, half a second after you stop typing; **Compile** turns into **Stop** while a compile is in flight and kills a program that does not terminate.
 _optimize_ runs the [opt](@ref opt) pipeline and the [ll](@ref ll) backend; without it the program is only parsed and emitted again.
+The **x86** and **ARM** tabs run the native backends and need _optimize_, too; a compile loads one native backend, so each tab is a separate run, made when the tab is first opened and refreshed with every run after that.
+Each tab's _µarch_ box is `-X x86:arch=` or `-X arm:arch=`; `native` is left out, since the browser has no host to detect.
 The **Mim** tab's _typed lets_ box is `--mim-typed-let`; see @ref cli for what it does.
 _ASCII_ is `-a`, which is a global flag rather than a Mim-only one: it swaps the UTF-8 spellings out of every output, the graph's labels included.
 
@@ -102,9 +106,8 @@ The **Graph** tab lays out `--output-dot` with [Graphviz](https://graphviz.org/)
 
 | Checkbox       | Flag                   |
 | -------------- | ---------------------- |
-| default filter | `--dot-default-filter` |
 | type edges     | `--dot-follow-types`   |
-| inline consts  | `--dot-inline-consts`  |
+| no nest        | `--dot-no-nest`        |
 | hidden edges   | `--dot-show-hidden`    |
 | no tooltips    | `--dot-no-tooltip`     |
 | lean labels    | `--dot-lean-labels`    |
@@ -113,7 +116,7 @@ See @ref cli for what each one does.
 Since they are compile-time flags, toggling one re-runs the compiler.
 
 Layout happens on the page, so a graph beyond 512 KB of DOT is refused rather than attempted.
-The last two checkboxes are the ones that buy room — on an optimized `ackermann.mim` the tooltips are two fifths of the file and the labels another third, and the two together take it from 30 KB to 7 KB.
+The last two checkboxes are the ones that buy room — on an optimized `ackermann.mim` the tooltips are a third of the file and the labels more than half of the rest, and the two together take it from 31 KB to 8 KB.
 They are what a refused graph needs; the price is the hover text and the ports an edge docks at.
 
 ### Navigating

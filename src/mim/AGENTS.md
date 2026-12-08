@@ -20,6 +20,9 @@ Plugin-specific notes live in `plug/AGENTS.md` and below; phase-specific ones in
 - `World::inhabitant` is about 0.13% of `vgg16`; caching singleton-ness in a `Def` bit measured as a net loss.
 - The one-argument `proj(i)`/`var(i)`/`arg(i)` are deleted on purpose (a collapsed Pack makes `proj(0)` silently wrong); the `t`-variants keep theirs, since peeling a 1-tuple is the calling convention.
 - `World::annex(flags)` throws when the plugin is not loaded; `World::reduce(var, arg, i)` must not guard on the whole mutable being set, since the frontend projects out of a mutable it is still filling.
+- Don't mutate a mutable in place (`unset()`, re-`set()`): set it once while building it, to tie the knot for its Var and recursion, and build a new one for a changed body.
+  This keeps the door open for hash-consing mutables; a phase rewrites with `RWPhase`, and a per-function step builds a new version (see `plug/mach/AGENTS.md`).
+  The frontend, `Hole`s (zonking), and the core library still mutate in place; don't add more.
 
 ## Rules (`rule.h`, `rule.cpp`)
 
@@ -41,9 +44,10 @@ Plugin-specific notes live in `plug/AGENTS.md` and below; phase-specific ones in
 - Analysis rounds run under `World::lenient()`, so optimistic substitutions may build ill-typed dependent terms; the final `RWPhase` rewrite stays strict and is the soundness check.
   If a phase throws "not assignable" only under `-p opt`, suspect analysis-time partial substitution.
 - Every `RWPhase` coerces at checking positions (App argument, Tuple ops, Lam body); Variants stay opaque to coercion on purpose.
-- Annexes are imported lazily from `Driver::library()`; a non-Lam annex is opaque to phases, and annex Lams become ordinary program Lams.
-  A phase never alters a non-Lam annex; an opaque `Axm` whose type mentions what a phase rewrites gets `RWPhase::retype`.
+- Annexes are imported lazily from `Driver::library()`; an Axm or a non-Lam mutable annex is opaque to phases, and annex Lams become ordinary program Lams.
+  A phase never alters an opaque annex; an opaque `Axm` whose type mentions what a phase rewrites gets `RWPhase::retype`.
 - Never test "is new" with `&def->world() == &X`.
+- An immutable annex is not opaque: `btensor.Sched = [vdim unroll: Nat]` is hash-consed with every `«2; Nat»`, which no phase rewrote while it was.
 
 ## Dumper (`dump.cpp`)
 
