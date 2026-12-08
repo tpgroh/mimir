@@ -4,7 +4,6 @@
 // RUN: %t a b ; test $? -eq 35
 
 // The closure's type mentions two free variables, `n` and `k`; closure type, procedure and call site have to lift them in the same order.
-// `main` is in C because a call of the dependent `run` from Mim makes `mem.add_mem` fail (see sjlj/dependent_payload.mim).
 
 plugin core;
 plugin mem;

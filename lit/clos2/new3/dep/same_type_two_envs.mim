@@ -4,7 +4,6 @@
 // RUN: %t a b ; test $? -eq 69
 
 // Two closures of the same dependent type `Cn [mem.M 0, I32, Cn [mem.M 0, Idx n]]` with different bodies are passed to the same higher-order function.
-// `main` is in C because a call of the dependent `run` from Mim makes `mem.add_mem` fail (see sjlj/dependent_payload.mim).
 
 plugin core;
 plugin mem;

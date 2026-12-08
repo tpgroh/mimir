@@ -4,7 +4,7 @@
 // RUN: %t a b ; test $? -eq 15
 
 // A dependent pair `[n: Nat, Cn [mem.M 0, Idx n, …]]` packs a closure whose type depends on the first component and is passed to an extern.
-// FINDING: not a clos2 bug; `compile.scalarize` flattens the dependent pair parameter of `use_pkg`, after which `mem.add_mem` fails with "a tuple element projects out of a mutable that is not set yet".
+// FINDING: `clos2.absclos_elim` fails with "cannot coerce `[…, …#tt, …#ff]` to `core.M 0`".
 
 plugin core;
 plugin mem;

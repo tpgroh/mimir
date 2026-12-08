@@ -4,7 +4,6 @@
 // RUN: %t a b ; test $? -eq 33
 
 // The closure's own type `Cn [mem.M 0, Idx n, …]` mentions the free variable `n`, which lowering lifts into an extra parameter.
-// `main` is in C because a call of the dependent `run` from Mim makes `mem.add_mem` fail (see sjlj/dependent_payload.mim).
 
 plugin core;
 plugin mem;

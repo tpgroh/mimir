@@ -4,7 +4,6 @@
 // RUN: %t a b ; test $? -eq 123
 
 // The captured array has the computed type `«n + 1; I32»`, so `n` only occurs inside normalized type-level arithmetic.
-// `main` is in C because a call of the dependent `run` from Mim makes `mem.add_mem` fail (see sjlj/dependent_payload.mim).
 
 plugin core;
 plugin mem;

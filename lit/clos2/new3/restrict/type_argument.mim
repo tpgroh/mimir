@@ -1,7 +1,6 @@
 // RUN: (! %mim -p opt %s -o - 2>&1) | %FileCheck %s
 
 // A first-class closure that takes a type argument breaks assumption 7; clos2 has to reject it with a diagnostic.
-// FINDING: there is no clos2 diagnostic yet: `mem.add_mem` fails first with "a tuple element projects out of a mutable that is not set yet" on the telescope `Id`.
 
 plugin core;
 plugin mem;

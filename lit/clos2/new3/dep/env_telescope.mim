@@ -4,7 +4,6 @@
 // RUN: %t a b ; test $? -eq 106
 
 // The environment is a telescope: `arr` and `i` have types that mention `n`, which the body never uses as a value.
-// `main` is in C because a call of the dependent `run` from Mim makes `mem.add_mem` fail (see sjlj/dependent_payload.mim).
 // FINDING: `clos2.lowering` allocates the environment `[n: Nat, arr: mem.Ptr0 «n; I32», i: Idx n]` with its dependent type.
 // The size of `Idx n` depends on the runtime `n`, so `core.trait.size` stays unevaluated and `ll` fails with "unhandled def of type `Nat`".
 

@@ -4,7 +4,6 @@
 // RUN: %t a b ; test $? -eq 43
 
 // A return continuation whose domain `Idx n` depends on a parameter is only called, never first class; clos2 must leave it alone.
-// `main` is in C because a call of the dependent `run` from Mim makes `mem.add_mem` fail (see sjlj/dependent_payload.mim).
 
 plugin core;
 plugin mem;

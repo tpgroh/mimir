@@ -4,7 +4,7 @@
 // RUN: %t a b ; test $? -eq 43
 
 // The payload of the captured return continuation has the dependent type `Idx n`.
-// FINDING: not a clos2 bug; `mem.add_mem`, which runs right before `hoist_up`, fails on the dependent signature of `run` with "a tuple element projects out of a mutable that is not set yet", although every function already threads memory.
+// FINDING: `clos2.absclos_to_sjlj` allocates the payload slot `Idx n` and `clos2.lowering` the environment `[Nat, Idx n, …]` with their dependent types, so `ll` fails like in env_telescope.mim with "unhandled def of type `Nat`" on `core.trait.size`.
 
 plugin core;
 plugin mem;

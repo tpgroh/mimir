@@ -134,7 +134,6 @@ optimize → … → cps.conv → affine.lower_for
   Remove the comment together with the bug.
 - Most `new3/` tests compile with `-p ll`, link with `clang` and check exit codes for two `argc` values, so that nothing folds to a constant.
   `restrict/` tests expect a diagnostic for input that breaks an assumption above, not a crash or a silent miscompile.
-  A few `dep/` tests have a C `main` (`<test>.c`) because a call of a dependent extern from Mim makes `mem.add_mem` fail.
 - The optimizer runs before clos2, so build each input such that the closure under test survives it (e.g. pass it to an `extern` helper or through memory; a trivial `extern` is still inlined).
   Check positively that a closure was built, e.g. a procedure whose first parameters are `core.Ptr (I8, 0)` and `core.M 0`; `CHECK-NOT: clos2.anno` alone also passes when clos2 had nothing to convert.
   Lam names often get lost in the pipeline; anchor checks on a parameter name instead.

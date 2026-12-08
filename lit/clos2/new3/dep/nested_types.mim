@@ -4,8 +4,7 @@
 // RUN: %t a b ; test $? -eq 35
 
 // `inner`'s type mentions `k`, the argument of the enclosing closure `outer`, and its result mentions `n`, a parameter of the outermost function.
-// `main` is in C because a call of the dependent `run` from Mim makes `mem.add_mem` fail (see sjlj/dependent_payload.mim).
-// FINDING: not a clos2 bug; `mem.add_mem`, which runs right before `hoist_up`, fails on a telescope-typed closure with "a tuple element projects out of a mutable that is not set yet".
+// FINDING: `clos2.lowering` lifts both `n` and `k` out of `Inner (n, k)` in the type of `f`, but only `n` out of `Inner (n, 8)` in the continuation passed to it, so the call of `f` fails with "argument is not assignable to callee's domain".
 
 plugin core;
 plugin mem;

@@ -4,7 +4,6 @@
 // RUN: %t a b ; test $? -eq 33
 
 // The closure takes a telescope: its second argument has the type `Idx n` of its first argument `n`.
-// FINDING: not a clos2 bug; `mem.add_mem`, which runs right before `hoist_up`, fails on the telescope-typed `g` with "a tuple element projects out of a mutable that is not set yet".
 
 plugin core;
 plugin mem;
