@@ -4,7 +4,7 @@
 // RUN: %t a b ; test $? -eq 15
 
 // A dependent pair `[n: Nat, Cn [mem.M 0, Idx n, …]]` packs a closure whose type depends on the first component and is passed to an extern.
-// FINDING: `clos2.absclos_elim` fails with "cannot coerce `[…, …#tt, …#ff]` to `core.M 0`".
+// FINDING: `clos2.lowering` cannot reshape the argument `(8, get)` of the call of `use_pkg` in `main` to `use_pkg`'s lowered domain: `RWPhase::reshape` fails with "cannot coerce `[…five values…]` to `core.Ptr (I8, 0)`".
 
 plugin core;
 plugin mem;

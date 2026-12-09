@@ -104,6 +104,9 @@ optimize → … → cps.conv → affine.lower_for
 - Closure = `(code, env: Ptr0 I8)`.
 - Code signature: `[lifted free vars…, env: Ptr0 I8, arguments…]`, plus a dummy `Cn [mem.M 0]` return continuation if the closure never returns.
   The free vars of the argument type are lambda-lifted because the casts hide the environment that types could refer to; closure type, procedure and call site must lift the same vars in the same order.
+- `lifted_dom` builds each lifted telescope once and returns an α-equivalent one it already built (`lifted_doms_`).
+  `absclos_elim` creates a fresh closure type per occurrence and a procedure gets its own signature, but `Check` binds a mutable with a Var to a single partner per comparison, so a `mem.store` whose type argument, pointer and value each had their own copy failed.
+  `mem.scalarize` later gives an extern's signature its own copy again, which is harmless while at most two copies meet.
 - Environments are `mem.alloc`ed at creation and never freed (a GC is planned).
   An empty environment is not allocated: the pointer is `⊥` and the procedure loads nothing.
 - A closure creation is sequenced into the memory of the app that uses the closure; that app then receives the memory after the stores.

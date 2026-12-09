@@ -2,6 +2,7 @@
 
 // An extern without function parameters keeps its exact signature; an extern taking a function receives code and environment pointer.
 // An extern that stores a closure through a pointer keeps its own return continuation a `Cn`, while the pointee becomes a closure.
+// FINDING: not a clos2 bug; `mem.scalarize` keeps the aggregates of an external `Cn` with a memory whole for `mach.abi`, so `apply` takes its closure as one pair `(code, env) as f`, while the CHECK line expects code and environment as separate parameters.
 
 plugin core;
 plugin mem;

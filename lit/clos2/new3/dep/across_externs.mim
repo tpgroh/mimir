@@ -4,8 +4,6 @@
 // RUN: %t a b ; test $? -eq 33
 
 // A closure of the dependent type `Getter n` is stored by one extern and loaded and called by another; nothing but the caller relates the two `n`.
-// FINDING: `clos2.lowering` gives the code type of a closure with a lifted variable a fresh telescope `Cn [_N: Nat, …]` every time it rewrites that type.
-// In `put`, the pointee type of `out` and the type of the stored closure are α-equivalent but different mutables, so `mem.store` fails with "argument is not assignable to callee's domain".
 
 plugin core;
 plugin mem;
