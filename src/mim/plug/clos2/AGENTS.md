@@ -132,7 +132,8 @@ optimize → … → cps.conv → affine.lower_for
 
 Undecided, to be settled with the main developer: which dependent types an environment (and a payload) may have, and which phase legalizes them.
 
-- Fails: `new3/dep/env_telescope`, `dep/implicit` and `sjlj/dependent_payload`, all in `ll` with "unhandled def of type `Nat`".
+- A dynamic `Idx` is not expected to reach clos2, but nothing enforces that yet.
+  So `new3/dep/env_telescope`, `dep/implicit` and `sjlj/dependent_payload` depend on `n` only through packs (`mem.Ptr0 «n; I32»`); with an `Idx n` they failed in `ll` with "unhandled def of type `Nat`".
 - `lowering` allocates an environment with the creator's type (`rewrite_packing`: `mem::op_alloc(env->type(), …)`), e.g. `[Nat, Ptr «n; I32», Idx n]` with a runtime `n`.
   `absclos_to_sjlj` allocates the payload slot of a `return: Cn [mem.M 0, Idx n]` as `Idx n`.
 - `core.trait.size` (`normalize_trait` in `src/mim/plug/core/normalizers.cpp`) sizes `Nat` as 8 but an `Idx` only with a literal size (`Idx::isa_lit`), so the size of `Idx n`, and of every Sigma containing it, stays unevaluated.

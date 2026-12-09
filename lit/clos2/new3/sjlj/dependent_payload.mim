@@ -3,8 +3,8 @@
 // RUN: %t ; test $? -eq 41
 // RUN: %t a b ; test $? -eq 43
 
-// The payload of the captured return continuation has the dependent type `Idx n`.
-// FINDING: `clos2.absclos_to_sjlj` allocates the payload slot `Idx n` and `clos2.lowering` the environment `[Nat, Idx n, …]` with their dependent types, so `ll` fails like in env_telescope.mim with "unhandled def of type `Nat`" on `core.trait.size`.
+// The payload of the captured return continuation has the dependent type `mem.Ptr0 «n; I32»`.
+// The escape passes `a`; returning normally would pass `b`, whose first element differs.
 
 plugin core;
 plugin mem;
@@ -16,14 +16,20 @@ let F = Cn [mem.M 0, I32, Cn [mem.M 0, I32]];
 
 extern con apply (m: mem.M 0, f: F, x: I32, return: Cn [mem.M 0, I32]) = f (m, x, return);
 
-extern con run (m: mem.M 0, n: Nat, i: Idx n, return: Cn [mem.M 0, Idx n]) =
-    con out (m: mem.M 0, x: I32, k: Cn [mem.M 0, I32]) = return (m, i);
-    apply (m, out, 0I32, cn (m: mem.M 0, r: I32) = return (m, core.conv.u n r));
+extern con run (m: mem.M 0, n: Nat, a: mem.Ptr0 «n; I32», b: mem.Ptr0 «n; I32», return: Cn [mem.M 0, mem.Ptr0 «n; I32»]) =
+    con out (m: mem.M 0, x: I32, k: Cn [mem.M 0, I32]) = return (m, a);
+    apply (m, out, 0I32, cn (m: mem.M 0, r: I32) = return (m, b));
 
 extern con main (m: mem.M 0, argc: I32, argv: mem.Ptr0 «core.idx2nat argc; mem.Ptr0 I8», return: Cn [mem.M 0, I32]) =
-    run (m, 10, core.conv.u 10 argc, cn (m: mem.M 0, r: Idx 10) = return (m, core.conv.u i32 r + 40I32));
+    let (m, a) = mem.alloc («10; I32», 0) m;
+    let (m, b) = mem.alloc («10; I32», 0) m;
+    let m      = mem.store (m, mem.lea (a, 0₁₀), argc);
+    let m      = mem.store (m, mem.lea (b, 0₁₀), 0I32);
+    run (m, 10, a, b, cn (m: mem.M 0, r: mem.Ptr0 «10; I32») =
+        let (m, v) = mem.load (m, mem.lea (r, 0₁₀));
+        return (m, v + 40I32));
 
 // CHECK-NOT: clos2.{{anno|Env|unsafe_cast}}
-// CHECK-DAG: con {{.*}} ({{[^:]*}}: core.Ptr (I8, 0), {{[^:]*}}: core.M 0, x{{[_0-9]*}}: I32,
+// CHECK-DAG: con {{.*}} ({{[^:]*}}: core.Ptr (I8, 0), {{[^:]*}}: core.M 0, {{[^:]*}}: I32,
 // CHECK-DAG: clos2.setjmp
 // CHECK-NOT: clos2.{{anno|Env|unsafe_cast}}
