@@ -128,6 +128,28 @@ optimize → … → cps.conv → affine.lower_for
 - Raw continuations whose *type* still gets converted to a closure type (implicit axiom arguments, pointees) are not audited yet.
 - Parts of `clos2.mim` are outdated: the Pipeline section (`\snippet clos2_pipeline.mim` names no existing file; `clos2.lowering` no longer needs the `clos` plugin), assumption 7 (`hoist_up` does check it), and Phase IV (it still mentions the `clos` plugin and unallocated environments).
 
+## Open: dynamic `Idx` in environments and payload slots
+
+Undecided, to be settled with the main developer: which dependent types an environment (and a payload) may have, and which phase legalizes them.
+
+- Fails: `new3/dep/env_telescope`, `dep/implicit` and `sjlj/dependent_payload`, all in `ll` with "unhandled def of type `Nat`".
+- `lowering` allocates an environment with the creator's type (`rewrite_packing`: `mem::op_alloc(env->type(), …)`), e.g. `[Nat, Ptr «n; I32», Idx n]` with a runtime `n`.
+  `absclos_to_sjlj` allocates the payload slot of a `return: Cn [mem.M 0, Idx n]` as `Idx n`.
+- `core.trait.size` (`normalize_trait` in `src/mim/plug/core/normalizers.cpp`) sizes `Nat` as 8 but an `Idx` only with a literal size (`Idx::isa_lit`), so the size of `Idx n`, and of every Sigma containing it, stays unevaluated.
+  This is not specific to clos2: `mem.malloc (Idx n, 0) (m, core.trait.size (Idx n))` fails the same way without closures.
+- Everything else already treats a dynamic `Idx` as 64 bits: `Idx::size2bitwidth` of a non-literal size is 64, `ll` emits `i64`, `core.legalize_dyn_idx` (x86 pipeline only) turns it into `I64`, and `ll` emits the procedure's environment telescope as a struct.
+  Only the byte count is missing.
+- Latent hazard: the creation stores with the creator's type while the procedure loads its own environment telescope, and both have the same layout only while `n` stays dynamic.
+  If a phase after `lowering` inlined or specialized the creator with a literal `n`, store and load would disagree (`Idx 9` is `i4`); a non-dependent environment uses identical types on both sides for this reason (see `lowering` above).
+- Options, none chosen yet:
+  1. core: `core.trait.size` and `core.trait.align` of a dynamic `Idx` are 8, like `Nat`, e.g. `Idx::isa` with `Idx::size2bitwidth(const Def*)` instead of `Idx::isa_lit` in `normalize_trait`.
+     Consistent with `size2bitwidth` and both backends, small, and it also fixes the closure-free case; it leaves the hazard, and it has not been tried yet.
+  2. clos2: a fixed layout: replace each dynamic `Idx` in an environment or payload type by `I64`, convert with `core.conv.u` at the store and back after the load.
+     Robust against later specialization and no core change; it touches the creation, the procedure's load (including the precedence of lifted vars), and the sjlj slot and its wrapper.
+  3. pipeline: run `core.legalize_dyn_idx` before `ll`.
+     `env_telescope` then passes (a `malloc` of 24 bytes, expected exit codes), but `legalize_dyn_idx` itself fails on `implicit` and `dependent_payload` ("cannot coerce `[eta_return, _]` to `I64`" in `RWPhase::reshape`, also under `-p x86`), and it changes the `ll` output of every dynamic `Idx`.
+  4. a legalization phase before clos2, like the monomorphization clos2 already requires, that removes dynamic `Idx` (or whatever dependent types environments must not have) from captured values; it would add an assumption to the table above.
+
 ## Tests
 
 - lit: `lit/clos2/`; every test runs the default pipeline (`// RUN: %mim -p opt %s …`) and loads the plugin with `plugin clos2;`.
