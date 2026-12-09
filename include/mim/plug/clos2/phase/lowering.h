@@ -178,6 +178,12 @@ private:
         }
         if (is_noreturn(arg_t)) dom->set(n - 1, noreturn_ret());
         pop();
+
+        for (auto d : lifted_doms_)
+            if (Check::alpha<Check::T>(d, dom))
+                return d;
+
+        lifted_doms_.insert(dom);
         return dom;
     }
 
@@ -189,6 +195,7 @@ private:
 
 private:
     DefSet procedures_{};
+    GIDSet<Sigma*> lifted_doms_{};
     const Def* curr_mem_ = nullptr;
     Def2Def self_clos_{};
     FVAnalysis fvana_{};
