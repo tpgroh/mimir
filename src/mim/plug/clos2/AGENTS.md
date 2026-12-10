@@ -113,6 +113,8 @@ optimize → … → cps.conv → affine.lower_for
   Never hoist creations to the lam's entry: environment values may depend on memory operations in the body.
 - The procedure loads its environment at entry; the environment type is the immutabilized form when it is not dependent, so that pointer cast, load and the creation's store have the same type.
   For a dependent environment, a lifted free var takes precedence over its copy in the environment.
+- A single captured value is the environment itself (singleton tuples collapse), so `num_projs()` of the environment is not the number of captured values: a single captured closure has 2.
+  `rewrite_procedure` therefore loads a closure-typed environment as one value; split, its parts `Cn [α, A']` and `clos2.Env` would not be lowered, because only the whole closure type is (`new3/env/captured_closure`).
 - A call to a closure that never returns passes `⊥ : Cn [mem.M 0]`; `ll` emits `call void` followed by `unreachable`.
 - `ll` lowers `clos2.JmpBuf` (to `i8`), `alloc_jmpbuf`, `setjmp` and `longjmp` itself; `clos2.Env` and `clos2.unsafe_cast` must not reach `ll`.
 - `JmpBuf` is an opaque `anx nom`; as a non-Lam annex it survives `nom_erasure`.

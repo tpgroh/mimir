@@ -4,7 +4,6 @@
 // RUN: %t a b ; test $? -eq 32
 
 // A closure calls a C function: `scale` is an extern without a body, defined in c_function_in_closure.c.
-// FINDING: `clos2.hoist_up` crashes: the free-variable walk of `get` steps into the C function `scale`, an unset mutable, and `FVAnalysis::collect` asserts `mut->is_set()` (`fv.h`).
 
 plugin core;
 plugin mem;

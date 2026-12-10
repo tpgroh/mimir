@@ -4,9 +4,7 @@
 // RUN: %t a b ; test $? -eq 13
 
 // A closure captures another closure, which itself captures a closure: `twice` applied to its own result.
-// FINDING: the environment of `twice_f` is the single captured closure `f`, so `clos2.lowering` splits it into `f`'s own two components.
-// The second component keeps the type `clos2.Env`, which is only lowered as part of a closure type.
-// Calling `f` inside the procedure then fails with "argument is not assignable to callee's domain": it passes a `clos2.Env` where the code expects a `core.Ptr (I8, 0)`.
+// The environment of `twice_f` is the single captured closure `f`, so it has the closure type itself.
 
 plugin core;
 plugin mem;
