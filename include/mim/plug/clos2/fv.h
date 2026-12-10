@@ -43,6 +43,9 @@ private:
         if (fvs_.contains(def)) return {fvs_.at(def), false};
         if (active.contains(def)) return {DefSet{}, true};
 
+        // shortcut if we already know that def is closed
+        if (def->is_closed()) return {{}, false};
+
         // if def is a Var or extract over a var I have to bail without walking the deps
         // here { def } is the correct free vars set of def, thus no getCovering required
         if (auto ext = def->isa<Extract>(); def->isa<Var>() || (ext && EXAnalysis::getVarOfExt(ext)))
@@ -100,7 +103,11 @@ private:
                 fvs.insert(e);
 
         for (auto mut : local_muts(d)) {
-            assert(mut->is_set()); // I use this phase only on already complete worlds which we dont modify. thus mut is set
+            // skip mutable lams that are either external or have no body (c functions/etc.)
+            if (auto lam = mut->isa_mut<Lam>(); lam && (lam->is_external() || !lam->is_set())) continue;
+            // if mut is closed we can skip it as well as it doesnt add anything
+            if (mut->is_closed()) continue;
+            assert(mut->is_set() && "non external defs should always be set for this phase to run");
 
             // I don't want to polute the extraction set of mut so I create a new one which I then include in
             // the current one
