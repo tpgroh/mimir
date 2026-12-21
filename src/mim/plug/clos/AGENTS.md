@@ -47,7 +47,7 @@ optimize → … → cps.conv → affine.lower_for
 | 3 | No lam is both a return continuation and first class | `compile.eta_conv` | `hoist_up` blames |
 | 4 | Return continuations are only called; other uses go through a wrapper | `compile.ret_wrap` | raw `Cn` in a closure position is ill-typed |
 | 5 | Every lam has a `mem.M` as its first parameter | `mem.add_mem` | `hoist_up` blames a captured memory without one; sjlj and lowering cannot sequence memory |
-| 6 | A captured return continuation is used at most once and only while its binder's frame is live | not checked | `longjmp` into a dead frame |
+| 6 | A captured return continuation is used at most once and only while its binder's frame is live | the programmer | undefined behavior: `longjmp` into a dead frame; `bug/escaping_return.mim` waits for the warning |
 | 7 | No polymorphic closures: environments live in `*` | `hoist_up` blames a captured type | `restrict_*.mim` expect the diagnostic; `bug/dep_poly.mim` is `XFAIL` |
 | 8 | Externals are not used as first-class values | not checked | `absclos_elim` changes extern ABIs; `call.mim` (`call_eta_wrapper`, `call_extern_first_class`) and `shape.mim` check extern signatures |
 | 9 | `clos.anno` only comes from `hoist_up` | phase order | `absclos_to_sjlj`/`absclos_elim` blame |
@@ -83,7 +83,7 @@ optimize → … → cps.conv → affine.lower_for
 - Its binder allocates a payload slot and a `jmp_buf`, exposes the slot (see [Workaround: `clos.expose`](#workaround-closexpose)), calls `setjmp`, and on a non-zero tag loads and frees the payload and returns through `k`.
 - Inside a procedure the slot is replaced by a wrapper of the original type that stores the payload and `longjmp`s, so other uses keep working.
 - The slot holds the payload as one value: several payload parameters (`Cn [M, A, B]`) are stored as the tuple `[A, B]` and split again after the load, while a single tuple-typed parameter (`Cn [M, [A, B]]`) stays whole (`sjlj_payload_two`, `sjlj_payload_tuple` in `sjlj.mim`).
-- This is an escape continuation (one-shot, downward only); escaping uses are not checked (assumption 6).
+- This is an escape continuation (one-shot, downward only); an escaping use is undefined behavior and not checked (assumption 6).
 
 ### `absclos_elim`: typed closures
 
@@ -121,7 +121,10 @@ optimize → … → cps.conv → affine.lower_for
 
 ## Known limitations
 
-- No escape check for captured return continuations.
+- No escape check for captured return continuations: a local check misses escapes through memory and externals, so it waits for an escape analysis.
+  That analysis is also meant to put non-escaping environments, `jmp_buf`s and payload slots on the stack and hand the rest to a `gc_malloc`-like axiom.
+  A closure that captures a return continuation and still needs a heap environment then gets a warning in `absclos_to_sjlj` (`rewrite_hoist`).
+  The warning has to be per closure, not per procedure, and needs per-parameter summaries ("only called, never stored"), or every early exit through a helper like `map` warns.
 - Every iteration of a loop through closures is a nested `call`, so the stack grows linearly.
 - Environments are leaked on purpose: `mem.heap2stack` and `mem.free_locals` catch some, and a `gc_malloc`-like axiom is meant to hand the rest to the runtime.
 - A payload slot is freed only on the `longjmp` path of its binder; a normal return through the original return continuation leaks it.

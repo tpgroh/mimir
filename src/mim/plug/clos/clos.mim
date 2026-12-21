@@ -46,7 +46,7 @@
 /// | 3  | No lam is both a return continuation and first class       | `compile.eta_conv`   | ✓          |                   |                |
 /// | 4  | Return continuations are only called                       | `compile.ret_wrap`   | ✓          |                   | ✓              |
 /// | 5  | Every continuation threads memory                          | `mem.add_mem`        | ✓          | ✓                 |                |
-/// | 6  | Captured return continuations do not outlive their frame   | not checked          |            | ✓                 |                |
+/// | 6  | Captured return continuations do not outlive their frame   | the programmer       |            | ✓                 |                |
 /// | 7  | No polymorphic closures (everything lives in `*`)          | `hoist_up` checks    | ✓          | ✓                 | ✓              |
 /// | 8  | Externals are not used as first-class values               | not checked          | ✓          |                   | ✓              |
 /// | 9  | The `clos` annotations come only from `clos.hoist_up`      | phase order          |            | ✓                 | ✓              |
@@ -76,8 +76,10 @@
 /// 6. **A captured return continuation is only invoked while its binder's frame is live, and at most once.**
 ///    - `absclos_to_sjlj` implements a captured return continuation as an escape continuation (like C's `longjmp` or Scheme's `call/ec`).
 ///
-///    @warning This is not checked.
+///    @warning Violating this is undefined behavior, as with C's `longjmp` into a function that has returned.
 ///    A closure that captures a return continuation and is called after the binder has returned (because it was returned, stored, or the frame was left by a tail call) jumps into a dead frame.
+///    This is not checked: the closure can escape through memory or an external, so no local check catches every case.
+///    Once an escape analysis decides which environments may live on the stack, a closure that captures a return continuation and still needs a heap environment is meant to get a warning.
 /// 7. **No polymorphic closures.**
 ///    Closure types and environments must live in `*`, so a closure must neither take a type argument nor capture a type.
 ///    The conversion is meant to run late in the pipeline, after polymorphism has been eliminated.

@@ -98,6 +98,14 @@ const Def* AbsClosSjLj::rewrite_hoist(Lam* old_proc) {
     auto it = retslots_.find(old_proc);
     if (it == retslots_.end()) return RWPhase::rewrite_mut_Lam(old_proc);
 
+    // TODO: this warning should made more selective as soon as an escape analysis is used
+    /*
+    old_proc->error().w(old_proc->err_loc(),
+            "`{}` lets a closure capture its return continuation; "
+            "the closure must not be called after `{}` has returned, as it would `longjmp` into a dead frame",
+            old_proc, old_proc).report();
+    */
+
     auto& w           = new_world();
     const auto& slots = it->second;
     auto old_dom      = old_proc->dom();
